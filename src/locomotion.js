@@ -51,9 +51,12 @@ export class Locomotion {
     const pivot = this.syncHead().clone();
     this.yaw += angle;
     this.pos.sub(pivot).applyAxisAngle(UP, angle).add(pivot);
-    for (const h of this.hands) { h.last.sub(pivot).applyAxisAngle(UP, angle).add(pivot); h.held = null; h.touching = false; }
+    for (const h of this.hands) { h.last.sub(pivot).applyAxisAngle(UP, angle).add(pivot); }
     this.vel.applyAxisAngle(UP, angle); this.history.length = 0;
   }
+
+  // Knocked by somebody: hands let go for a moment so the push is not cancelled
+  shove(v) { this.vel.copy(v); this.stun = 0.22; this.history.length = 0; this.grounded = false; }
 
   // Move head+body spheres together against the world.
   moveBody(delta) {
@@ -88,7 +91,7 @@ export class Locomotion {
   // input: { head: Vector3, hands: [{pos, grip, valid}, ...] } in play-space coordinates
   updateArms(dt, input) {
     const T = TUNE, w = this.world;
-    this.headLocal.copy(input.head);
+    this.headLocal.copy(input.head); this.stun = Math.max(0, (this.stun || 0) - dt);
     const before = this.pos.clone();
     this.grounded = false;
     this.vel.y -= T.gravity * dt;
@@ -99,7 +102,7 @@ export class Locomotion {
     this.hands.forEach((h, i) => {
       const inp = input.hands[i];
       h.contact = false;
-      if (!inp || !inp.valid) { h.touching = false; h.held = null; h.fresh = true; return; }
+      if (!inp || !inp.valid || this.stun > 0) { h.touching = false; h.held = null; h.fresh = true; return; }
       const target = this.handTarget(h, inp.pos);
       // A hand that just appeared starts from the head, so it cannot begin inside a wall.
       if (h.fresh) { h.last.copy(this.head); w.sweep(h.last, target.clone().sub(this.head), T.handRadius); h.fresh = false; h.touching = false; }
@@ -138,6 +141,7 @@ export class Locomotion {
       const inp = input.hands[i];
       if (!inp || !inp.valid) return;
       const target = this.handTarget(h, inp.pos);
+      if (this.stun > 0) { h.last.copy(target); return; }
       if (h.held) { h.touching = true; return; }
       const p = h.last.clone(), c = w.sweep(p, target.clone().sub(p), T.handRadius);
       h.last.copy(p);
@@ -163,7 +167,7 @@ export class Locomotion {
     this.headLocal.set(0, 0, 0);
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     const wx = (x * cos - y * sin) * T.walkSpeed, wz = (-x * sin - y * cos) * T.walkSpeed;
-    const k = 1 - Math.exp(-(this.grounded ? 14 : 5) * dt);
+    this.stun = Math.max(0, (this.stun || 0) - dt); const k = this.stun > 0 ? 0 : 1 - Math.exp(-(this.grounded ? 14 : 5) * dt);
     this.vel.x += (wx - this.vel.x) * k; this.vel.z += (wz - this.vel.z) * k;
     this.vel.y -= T.gravity * dt;
     const wasGrounded = this.grounded;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Gorilla Party</title>
-<meta name="claude:search" content="A VR party game for one player and three computer gorillas. You move by swinging your arms, race round an island board, buy golden bananas and play five minigames. Also playable with keyboard and mouse or touch. Bright low-poly jungle look; a cross between a board-game party and an arm-swinging monkey game.">
+<meta name="claude:search" content="A VR party game for up to four gorillas, online or against the computer. You move by swinging your arms, race round an island board, buy golden bananas and play seven minigames. Also playable with keyboard and mouse or touch. Bright cel-shaded cartoon jungle look; a cross between a board-game party and an arm-swinging monkey game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:"Lilita One";src:url("__FONT__") format("woff2")}
@@ -40,10 +40,22 @@ h1{margin:0;font-size:clamp(56px,10vw,104px);line-height:.86;font-weight:400;col
 #dot{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff1cf;box-shadow:0 0 0 2px #2a1836}
 #mute{position:fixed;right:16px;top:16px;min-height:44px;padding:0 16px;border-radius:14px;border:4px solid #2a1036;background:linear-gradient(#26d3bf,#0d7f8c);box-shadow:0 0 0 3px #ffc91f;-webkit-text-stroke:4px #2a1036;paint-order:stroke fill;pointer-events:auto}
 #hudvr{position:fixed;right:16px;top:76px;min-height:60px;padding:0 22px;font-size:24px;border-radius:16px;border:4px solid #2a1036;background:linear-gradient(#ff7a5e,#e0262e);box-shadow:0 0 0 3px #ffc91f;-webkit-text-stroke:5px #2a1036;paint-order:stroke fill;pointer-events:auto;z-index:3}#vrnote a{color:#ffe45c;pointer-events:auto}
+#go button.third{background:#4a6af0;font-size:20px}
+#scores .me{outline:3px solid #fff;outline-offset:3px}#scores .talk .f{box-shadow:0 0 0 4px #8dff8a,0 0 0 8px #2a1036,0 0 18px 8px #8dff8a}
+#tools{position:fixed;right:16px;top:148px;display:grid;gap:12px;justify-items:end}#tools button{min-height:44px;padding:0 16px;border-radius:14px;border:4px solid #2a1036;background:linear-gradient(#6a8aff,#3a3ac8);box-shadow:0 0 0 3px #ffc91f;-webkit-text-stroke:4px #2a1036;paint-order:stroke fill;pointer-events:auto}
+#form{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:12px;background:#2a1036b0;touch-action:auto;user-select:text;-webkit-user-select:text}
+.sheet{width:min(760px,100%);max-height:100%;overflow:auto;padding:22px;border-radius:26px;border:6px solid #2a1036;box-shadow:0 0 0 5px #ffc91f,0 12px 0 5px #2a1036;background:linear-gradient(160deg,#3a2a9a,#7a1a8a);font-weight:700}
+.sheet header{display:flex;justify-content:space-between;align-items:center;gap:12px}.sheet h2,.sheet h3{font-family:"Lilita One","Arial Black",sans-serif;font-weight:400;margin:0;color:#ffc91f;-webkit-text-stroke:7px #2a1036;paint-order:stroke fill}.sheet h2{font-size:36px}.sheet h3{font-size:25px}
+.sheet section{margin-top:16px;padding:14px 16px 16px;border-radius:18px;background:#1a0c3a80}.sheet label{display:block;margin:10px 0 5px}.sheet p{margin:8px 0 0}#f-note{color:#ffe9a0;min-height:1.45em}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.sheet label+.row{margin-top:0}.sheet input:not([type=range]){font:700 20px "Trebuchet MS","Segoe UI",sans-serif;width:12.5em;max-width:100%;padding:9px 12px;border-radius:12px;border:4px solid #2a1036;background:#fff7e0;color:#2a1036}.sheet input:focus-visible{outline:4px solid #6affe0}#f-code{text-transform:uppercase}#f-code::placeholder{text-transform:none;color:#7a6a80}.vol{display:flex!important;align-items:center;gap:8px;margin:0!important}
+.b{min-height:46px;padding:0 16px;font-size:18px;border-radius:13px;border:4px solid #2a1036;color:#fff;background:linear-gradient(#26d3bf,#0d7f8c);-webkit-text-stroke:4px #2a1036;paint-order:stroke fill}.b.red{background:linear-gradient(#ff7a5e,#d0202a)}.b.blue{background:linear-gradient(#6a8aff,#3a3ac8)}.b[aria-pressed=true]{background:linear-gradient(#ffd84a,#ff8a1f);box-shadow:0 0 0 3px #fff}
+.sw{display:flex;flex-wrap:wrap;gap:10px}.sw button{width:44px;height:44px;border-radius:50%;border:4px solid #2a1036;background:var(--c)}.sw button[aria-pressed=true]{box-shadow:0 0 0 4px #fff}
+#f-people{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}#f-people li{display:flex;align-items:center;gap:10px}#f-people li::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c);border:3px solid #2a1036}#f-people span{flex:1}
 [hidden]{display:none!important}
-#pads{display:none;position:fixed;right:16px;bottom:24px;gap:12px;align-items:flex-end}#pads button{pointer-events:auto;width:82px;height:82px;border-radius:50%;border:4px solid #2a1836;background:#ff5a4e;font-size:20px;touch-action:none}#pads #jump{background:#18b8a6;margin-bottom:46px}
+#pads{display:none;position:fixed;right:16px;bottom:24px;gap:12px;align-items:flex-end}#pads button{pointer-events:auto;width:82px;height:82px;border-radius:50%;border:4px solid #2a1836;background:#ff5a4e;font-size:20px;touch-action:none}#pads #throw{background:#e0a010}#pads #jump{background:#18b8a6;margin-bottom:46px}
 @media(hover:none) and (pointer:coarse){#pads{display:flex}}
-@media(max-width:600px){#big-t{-webkit-text-stroke-width:7px}#big-s{-webkit-text-stroke-width:5px}#scores{font-size:15px}#top{top:236px}#top span:not(:empty){font-size:17px}#scores li{min-width:168px;height:36px}h1{-webkit-text-stroke-width:10px}}
+@media(max-width:600px){#tools button{font-size:14px;padding:0 10px}#pads{gap:8px}#pads button{width:70px;height:70px;font-size:17px}#big-t{-webkit-text-stroke-width:7px}#big-s{-webkit-text-stroke-width:5px}#scores{font-size:15px}#top{top:236px}#top span:not(:empty){font-size:17px}#scores li{min-width:168px;height:36px}h1{-webkit-text-stroke-width:10px}}
+@media(max-height:480px){#scores{zoom:.62}#tools,#mute,#hudvr{zoom:.72}#top{zoom:.75}h1{font-size:52px}#menu p{margin:14px 0 12px}}
 @media(prefers-reduced-motion:reduce){#big *,#big::before,#top #time{animation:none!important}}
 </style>
 </head>
@@ -52,12 +64,25 @@ h1{margin:0;font-size:clamp(56px,10vw,104px);line-height:.86;font-weight:400;col
 <main id="menu">
 <h1>Gorilla Party</h1>
 <p>Swing round the island, slap the block, buy golden bananas and win the minigames.</p>
-<div id="go"><button id="vr" hidden>Enter VR</button><button id="play">Play on this screen</button></div>
+<div id="go"><button id="vr" hidden>Enter VR</button><button id="play">Play on this screen</button><button id="open" class="third">Online and settings</button></div>
 <p id="vrnote">Looking for a headset…</p>
 </main>
 <div id="hud"><ul id="scores"></ul><div id="top"><span id="time"></span><span id="goal"></span></div>
 <div id="big" aria-live="polite"><div id="big-t"></div><div id="big-s"></div></div><i id="dot"></i>
-<button id="hudvr" hidden>Enter VR</button><button id="mute">Sound on</button><div id="pads"><button id="slap">Slap</button><button id="jump">Jump</button></div></div>
+<div id="tools"><button id="cfg">Online and settings</button><button id="quit">Back to island</button></div><button id="hudvr" hidden>Enter VR</button><button id="mute">Sound on</button><div id="pads"><button id="throw">Throw</button><button id="slap">Slap</button><button id="jump">Jump</button></div></div>
+<div id="form" role="dialog" aria-modal="true" aria-labelledby="form-t" hidden><div class="sheet">
+<header><h2 id="form-t">Island computer</h2><button id="f-close" class="b red">Close</button></header>
+<p id="f-note" role="status"></p>
+<section><h3>Play online</h3>
+<div class="row"><button id="f-public" class="b">Play public</button><button id="f-leave" class="b red">Leave server</button></div>
+<label for="f-code">Private server code</label>
+<div class="row"><input id="f-code" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. BANANA7"><button id="f-join" class="b">Join or open</button><button id="f-rand" class="b blue">Random code</button><button id="f-link" class="b blue">Copy invite link</button></div>
+<ul id="f-people"></ul></section>
+<section><h3>Voice chat</h3><div class="row"><button id="f-mic" class="b">Turn mic on</button><button id="f-deaf" class="b blue">Mute everyone</button><label class="vol">Volume <input id="f-vol" type="range" min="0" max="2" step="0.25"></label></div><p id="f-voice"></p></section>
+<section><h3>Your gorilla</h3><label for="f-name">Name</label><div class="row"><input id="f-name" maxlength="12" autocomplete="off" spellcheck="false"><button id="f-save" class="b">Save name</button></div>
+<label>Cap</label><div id="f-caps" class="sw"></div><label>Fur</label><div id="f-furs" class="sw"></div></section>
+<section><h3>Turning in VR</h3><div id="f-turn" class="row"></div></section>
+</div></div>
 <script type="module">__CODE__</script>
 </body>
 </html>

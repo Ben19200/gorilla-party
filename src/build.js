@@ -28,8 +28,20 @@ export function paint(geo, color, jitter = 0.06) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 }
-export const litMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-export const stageMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+// Cel shading: light falls in flat steps, and solid things get an ink outline
+const steps = new THREE.DataTexture(new Uint8Array([96, 96, 176, 176, 255, 255]), 6, 1, THREE.RedFormat); steps.minFilter = steps.magFilter = THREE.NearestFilter; steps.needsUpdate = true;
+export const toon = o => { const { flatShading, ...rest } = o; return new THREE.MeshToonMaterial({ gradientMap: steps, ...rest }); };
+export const litMat = toon({ vertexColors: true }), stageMat = toon({ vertexColors: true });
+// A dark shell pushed out along the normals, drawn inside-out; thicker with distance so the line stays even
+const ink = (k, lo, hi) => { const m = new THREE.MeshBasicMaterial({ color: 0x24102e, side: THREE.BackSide }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 wp = (modelMatrix * vec4(position, 1.)).xyz; vec3 transformed = position + normalize(normal) * clamp(distance(cameraPosition, wp) * ${k}, ${lo}, ${hi}) / length(modelMatrix[0].xyz);`); }; m.customProgramCacheKey = () => 'ink' + k; return m; };
+export const inkStage = ink('.0032', '.006', '.09'), inkBody = ink('.0026', '.0035', '.02');
+// Corner normals averaged by position, so a box's shell stays closed at its edges
+function shell(g) {
+  const p = g.attributes.position, sum = new Map(), key = i => `${Math.round(p.getX(i) * 500)},${Math.round(p.getY(i) * 500)},${Math.round(p.getZ(i) * 500)}`, keys = []; const a = new V(), b = new V(), c = new V();
+  for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); b.cross(c).normalize(); for (let k = 0; k < 3; k++) { const q = keys[i + k] = key(i + k), v = sum.get(q); if (!v) sum.set(q, [b.clone()]); else if (!v.some(n => n.dot(b) > .98)) v.push(b.clone()); } }
+  const n = new Float32Array(p.count * 3), t = new V(); keys.forEach((k, i) => { t.set(0, 0, 0); sum.get(k).forEach(v => t.add(v)); (t.lengthSq() > 1e-6 ? t.normalize() : t.set(0, 1, 0)).toArray(n, i * 3); });
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', p.clone()); o.setAttribute('normal', new THREE.BufferAttribute(n, 3)); return o;
+}
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 export function bananaGeometry(scale = 1, color = C.yellow) {
@@ -60,11 +72,12 @@ export class Stage {
     this.world = new World();
     this.look = { top, bottom, fog, fogNear, fogFar, sun, stars, cloud };
     this.killY = killY;
-    this.lit = []; this.glow = [];
+    this.lit = []; this.glow = []; this.ink = [];
+    this.st = {}; this.hits = {}; // st is what the host tells everyone; hits are what players can slap
     this.targets = []; this.updaters = [];
     this.spawns = []; this.yaws = [];
   }
-  _put(geo, color, o) { (o.glow ? this.glow : this.lit).push(paint(geo, color, o.jitter ?? 0.06)); }
+  _put(geo, color, o) { const g = paint(geo, color, (o.jitter ?? 0.06) * .6); (o.glow ? this.glow : this.lit).push(g); if (!o.glow && o.ink !== false) { g.computeBoundingSphere(); if (g.boundingSphere.radius > .3) this.ink.push(shell(g)); } }
   _collide(type, pos, dims, rot, o) { return o.solid === false ? null : this.world.add(new Collider(type, pos, dims, rot, o)); }
   _xf(geo, pos, rot) {
     const e = new THREE.Euler(rot?.x || 0, rot?.y || 0, rot?.z || 0, 'YXZ');
@@ -121,7 +134,7 @@ export class Stage {
         if (k < n) { const b = k * 3; id.push(b, b + 1, b + 3, b + 1, b + 4, b + 3, b + 1, b + 2, b + 4, b + 2, b + 5, b + 4, b + 3, b + 1, b, b + 3, b + 4, b + 1, b + 4, b + 2, b + 1, b + 4, b + 5, b + 2); }
       }
       g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(id);
-      this._put(this._xf(g, new V(px, h, pz), { y: i / 9 * 6.28 + rnd() * 0.3 }), i % 2 ? C.leafLight : C.leaf, { jitter: 0.12 });
+      this._put(this._xf(g, new V(px, h, pz), { y: i / 9 * 6.28 + rnd() * 0.3 }), i % 2 ? C.leafLight : C.leaf, { jitter: 0.12, ink: false });
     }
     for (let i = 0; i < 3; i++) this.ball(px + Math.cos(i * 2.1) * 0.22, h - 0.2, pz + Math.sin(i * 2.1) * 0.22, 0.16, 0x6b3f22, { solid: false, detail: 0 });
   }
@@ -146,6 +159,7 @@ export class Stage {
       m.castShadow = m.receiveShadow = sh; m.matrixAutoUpdate = false; this.group.add(m);
       list.forEach(g => g.dispose()); list.length = 0;
     }
+    if (this.ink.length) { const m = new THREE.Mesh(mergeGeometries(this.ink), inkStage); m.matrixAutoUpdate = false; m.userData.ink = true; this.group.add(m); this.ink.forEach(g => g.dispose()); this.ink.length = 0; }
     return this;
   }
   dispose() {

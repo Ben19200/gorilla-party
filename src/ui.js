@@ -84,7 +84,7 @@ export class UI {
   scores(rows) { // [{name, color, bananas, golds, extra}]
     const key = JSON.stringify(rows); if (key === this.sk) return; this.sk = key;
     this.el.scores.replaceChildren(...rows.map(r => {
-      const li = document.createElement('li'); if (this.faces) { const im = document.createElement('i'); im.className = 'f'; im.style.backgroundImage = `url(${this.faces[r.id].url})`; li.append(im); } li.style.setProperty('--c', css(r.color)); if (r.dim) li.className = 'dim';
+      const li = document.createElement('li'); if (this.faces) { const im = document.createElement('i'); im.className = 'f'; im.style.backgroundImage = `url(${this.faces[r.id].url})`; li.append(im); } li.style.setProperty('--c', css(r.color)); li.className = [r.dim && 'dim', r.me && 'me', r.talk && 'talk'].filter(Boolean).join(' ');
       const mk = (c, t) => { const s = document.createElement('span'); s.className = c; s.textContent = t; return s; };
       li.append(mk('n', r.name)); if (r.score !== undefined) li.append(mk('p', r.score)); else li.append(mk('g', r.golds), mk('b', r.bananas)); return li;
     }));

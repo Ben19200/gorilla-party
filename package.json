@@ -12,18 +12,21 @@
     "test": "node --test test/locomotion.test.mjs",
     "test:games": "node test/shot.mjs games",
     "test:party": "node test/shot.mjs party",
-    "test:vr": "node test/vr.mjs"
+    "test:vr": "node test/vr.mjs arms && node test/vr.mjs pc && node test/vr.mjs entry",
+    "test:online": "node test/online.mjs room && node test/online.mjs full && node test/online.mjs party"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@fontsource/lilita-one": "^6.0.0",
+    "peerjs": "^1.5.5",
     "three": "^0.188.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "iwer": "^2.10.0"
+    "iwer": "^2.10.0",
+    "peer": "^1.0.2"
   },
   "private": true
 }

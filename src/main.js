@@ -2,9 +2,16 @@ import * as THREE from 'three';
 import { Locomotion, EYE } from './locomotion.js';
 import { Actor } from './gorilla.js';
 import { Audio } from './audio.js';
-import { UI, TalkBox } from './ui.js';
+import { UI, TalkBox, Panel } from './ui.js';
+import { Net } from './net.js';
+import { Voice } from './voice.js';
+import { actions, turnName } from './computer.js';
+import { settings, TURNS, cleanLook, cleanCode, myLook } from './settings.js';
+import { setupForm } from './form.js';
+import { bananaGeometry, litMat, inkBody } from './build.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skyU, skyMat } from './decor.js';
-import { buildLobby, playParty } from './board.js';
+import { buildLobby, buildStage, playParty } from './board.js';
 import { MINIGAMES, playMinigame } from './minigames.js';
 const V = THREE.Vector3, UP = new V(0, 1, 0), $ = id => document.getElementById(id);
 
@@ -28,26 +35,92 @@ class Sparks {
 
 /* ---------- shared game state ---------- */
 const loco = new Locomotion(), waits = [];
+const EMOTES = [['Ooh ooh AHH AHH!', 'happy'], ['GRRRRRR!', 'angry'], ['WHAAAAT?!', 'shock'], ['Heh heh heh.', 'smug']], stages = new Set(), arr = v => [v.x, v.y, v.z], vec = a => new V(a[0], a[1], a[2]); let serial = 0;
+// Calls that change what players see or hear act here and are also sent to everyone the host is running
 const G = window.gorillaParty = {
-  scene, renderer, camera, loco, vr: false, time: 0, stage: null, live: null, pen: null, running: false, started: false,
+  scene, renderer, camera, loco, vr: false, time: 0, stage: null, live: null, pen: null, running: false, started: false, me: 0, cpuInit: null, goalNow: ['', null, ''],
   audio: new Audio(), ui: new UI(scene), talk: new TalkBox(renderer, scene), fx: new Sparks(), actors: [0, 1, 2, 3].map(i => new Actor(i, scene)),
-  get player() { return this.actors[0]; },
+  get player() { return this.actors[this.me]; },
   until(cond, timeout = Infinity) { const end = this.time + timeout; return new Promise(res => waits.push({ cond, end, res })); },
   wait(s) { return this.until(() => false, s); },
-  say(a, text, mood = 'happy', dur = 2.4) { const talk = Math.min(dur, .4 + text.length * .045); a.face.set(mood, dur + .3, talk); this.talk.show(a, text, dur); this.audio.babble(a.id, talk); },
-  goal(t) { this.ui.goal = t; }, timer(t) { this.ui.timer = t; },
-  async countdown(s) { let left = s, beep = 6; const f = dt => { left -= dt; this.timer(left); if (left < beep && left > 0) { beep--; this.audio.tick(); } }; this.stage.updaters.push(f); await this.until(() => left <= 0); this.stage.updaters.splice(this.stage.updaters.indexOf(f), 1); },
-  cpus(f) { this.actors.forEach(a => { if (!a.human) { f(a); a.cool = 0.1 + Math.random() * 0.5; } }); },
-  ease: 1.6, veil: 0, async fadeOut() { this.veil = 1; await this.wait(0.28); }, fadeIn() { this.veil = 0; },
+  hears({ to, not }) { const has = l => [].concat(l).includes(this.player); return to ? has(to) : !(not && has(not)); },
+  show(title, sub, dur, color, o = {}) { if (o.here || this.hears(o)) this.ui.say(title, sub, dur, color || undefined); if (!o.here) this.net.event('show', [title, sub, dur, color], o); },
+  duo(a, mine, theirs) { if (a.human) this.show(...mine.concat([undefined, undefined]).slice(0, 4), { to: a }); this.show(...theirs.concat([undefined, undefined]).slice(0, 4), a.human ? { not: a } : {}); },
+  snd(name, ...args) { this.audio[name](...args); this.net.event('snd', [name, args]); },
+  sndTo(a, name, ...args) { if (a.local) this.audio[name](...args); else if (a.human) this.net.event('snd', [name, args], { to: a }); },
+  buzzTo(a, power, ms) { if (a.local) this.buzz(power, ms); else if (a.human) this.net.event('buzz', [power, ms], { to: a }); },
+  burst(at, n, colors) { this.fx.burst(at, n, colors); this.net.event('burst', [arr(at), n, colors]); },
+  mood(a, mood, dur, talk) { a.face.set(mood, dur, talk); this.net.event('mood', [a.id, mood, dur, talk]); },
+  say(a, text, mood = 'happy', dur = 2.4) { if (!a) return; this.speak(a, text, mood, dur); this.net.event('say', [a.id, text, mood, dur]); },
+  speak(a, text, mood, dur) { const talk = Math.min(dur, .4 + text.length * .045); a.face.set(mood, dur + .3, talk); this.talk.show(a, text, dur); this.audio.babble(a.id, talk); },
+  goal(t, a, mine) { this.goalNow = [t, a ? a.id : null, mine ?? '']; }, timer(t) { this.ui.timer = t; }, mode(m) { this.audio.mode = m; },
+  async countdown(s) { let left = s, beep = 6; const f = dt => { left -= dt; this.timer(left); if (left < beep && left > 0) { beep--; this.snd('tick'); } }; this.stage.updaters.push(f); await this.until(() => left <= 0); this.stage.updaters.splice(this.stage.updaters.indexOf(f), 1); },
+  cpu() { const c = this.actors.filter(a => !a.human); return c[Math.floor(Math.random() * c.length)] || null; },
+  cpus(f) { this.cpuInit = a => { f(a); a.cool = 0.1 + Math.random() * 0.5; }; this.actors.forEach(a => { if (!a.human) this.cpuInit(a); }); },
+  ease: 1.6, veil: 0, ownVeil: 0,
+  dim(a, v) { if (!a) this.veil = v; else if (a.local) this.ownVeil = v; else if (a.human) this.net.event('veil', [v], { to: a }); }, async fadeOut(a) { this.dim(a, 1); await this.wait(0.28); }, fadeIn(a) { this.dim(a, 0); },
+  setPen(a, p, r) { if (a.local) this.pen = p && { p, r }; else if (a.human) this.net.event('pen', [p && arr(p), r], { to: a }); },
+  tp(a, p, yaw) { if (a.local) { this.teleport(p, yaw); return; } a.place(p, yaw); if (a.human && a.net) { a.net.pos.copy(p); a.net.yaw = yaw; a.hands.forEach((h, i) => { h.copy(p); a.net.hands[i].copy(p); }); a.tp++; this.net.event('tp', [arr(p), yaw, a.tp], { to: a }); } },
+  arrive(at, yaw) { this.teleport(vec(at), yaw); },
   teleport(feet, yaw) { loco.teleport(feet.clone().setY(feet.y + EYE + 0.03), this.vr ? yaw - this.headYaw : yaw); if (!this.vr) view.pitch = -0.08; this.track(); },
-  headYaw: 0, // where the real head points inside the play space
-  track() { this.player.pos.copy(loco.head).setY(loco.head.y - EYE); this.player.yaw = loco.yaw + (this.vr ? this.headYaw : 0); },
+  headYaw: 0, headPitch: 0, // where the real head points inside the play space
+  track() { const p = this.player; p.pos.copy(loco.head).setY(loco.head.y - EYE); p.yaw = loco.yaw + (this.vr ? this.headYaw : 0); p.pitch = this.vr ? this.headPitch : view.pitch; },
   setStage(s) {
     if (this.stage && this.stage !== s) { scene.remove(this.stage.group); if (!this.stage.keep) this.old = this.stage; }
-    if (this.old) { this.old.dispose(); this.old = null; } this.stage = s; scene.add(s.group); loco.world = s.world; skyU.top.value.set(s.look.top); skyU.bottom.value.set(s.look.bottom); skyU.stars.value = s.look.stars; skyU.cloud.value.set(s.look.cloud); scene.fog = new THREE.Fog(s.look.fog, s.look.fogNear, s.look.fogFar); sun.color.set(s.look.sun); hemi.color.set(s.look.bottom).lerp(new THREE.Color(0xffffff), 0.65); renderer.shadowMap.needsUpdate = true;
+    if (this.old) { this.old.dispose(); stages.delete(this.old); this.old = null; } stages.add(s); this.stage = s; this.clearLobs(); scene.add(s.group); loco.world = s.world; skyU.top.value.set(s.look.top); skyU.bottom.value.set(s.look.bottom); skyU.stars.value = s.look.stars; skyU.cloud.value.set(s.look.cloud); scene.fog = new THREE.Fog(s.look.fog, s.look.fogNear, s.look.fogFar); sun.color.set(s.look.sun); hemi.color.set(s.look.bottom).lerp(new THREE.Color(0xffffff), 0.65); renderer.shadowMap.needsUpdate = true; if (inkBody.userData.off) dropInk();
+    if (!this.net.client) { s.serial = ++serial; if (this.net.host) this.net.cast({ t: 's', ...this.net.snapshot() }); } // the new place reaches players before anything that happens in it
   },
+  mirror(key, arg) { this.pen = null; this.ownVeil = 0; this.setStage(buildStage(this, key, arg)); },
   buzz(power, ms, hand) { if (!power) return; session?.inputSources && [...session.inputSources].forEach(src => { if (hand === undefined || src.handedness === (hand ? 'right' : 'left')) src.gamepad?.hapticActuators?.[0]?.pulse?.(Math.min(1, power), ms); }); },
+
+  /* ----- what players do to things and to each other; decided by the host ----- */
+  touch(t, i) { if (t.local) { t.local(); return; } t.fx?.(); if (this.net.client) this.net.send({ t: 'hit', id: t.id }); else { this.net.event('fx', [t.id], { not: this.player }); this.stage.hits[t.id]?.(this.player); } },
+  slapped(a, id) { const t = this.stage.targets.find(q => q.id === id); if (!t) return; t.fx?.(); this.net.event('fx', [id], { not: a }); if (Object.hasOwn(this.stage.hits, id)) this.stage.hits[id]?.(a); },
+  tryShove(a, b) { if (!b || a === b || !this.stage.shoves || !this.running || a.finished || b.finished || a.pos.distanceTo(b.pos) > 2.2 || this.time - (a.shoved ?? -9) < .4) return; a.shoved = this.time; this.shove(b, new V(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z).normalize(), 4.4, a); },
+  shove(b, dir, power) {
+    if (!this.running || b.finished) return; const v = dir.clone().multiplyScalar(power).setY(2.2); this.snd('bonk'); this.burst(b.pos.clone().setY(b.pos.y + .6), 8, [0xffffff, 0xffc91f]); this.mood(b, 'shock', .7, .4);
+    if (b.local) loco.shove(v); else if (b.human) this.net.event('push', [arr(v)], { to: b }); else { b.hopTo(b.pos.clone().addScaledVector(dir, power * .42), { dur: .32, height: .35 }); b.cool = .15; }
+  },
+  emote(a, k) { const e = EMOTES[k]; if (!e || this.time - (a.emoted ?? -9) < 1.4) return; a.emoted = this.time; this.say(a, e[0], e[1], 1.7); },
+  lob(by, o, v, n = 0) { // a banana peel through the air
+    if (!this.stage.throws || this.time - (by.lobbed ?? -9) < .35) return; by.lobbed = this.time; const id = `${by.id}:${n || this.time.toFixed(3)}`; this.fly(id, by, o, v); if (this.net.client) this.net.send({ t: 'lob', o: arr(o), v: arr(v), n }); else this.net.event('lob', [id, by.id, arr(o), arr(v)], by.human ? { not: by } : {});
+  },
+  fly(id, by, o, v) { const m = new THREE.Mesh(peelGeo, litMat); m.userData.shared = true; m.position.copy(o); scene.add(m); lobs.push({ id, by, p: o.clone(), v: v.clone(), t: 0, m }); this.audio.hiss(1500, .12, .08); },
+  splat(id, at, hit) { const i = lobs.findIndex(l => l.id === id); if (i >= 0) { scene.remove(lobs[i].m); lobs.splice(i, 1); } this.fx.burst(vec(at), hit === null ? 5 : 18, [0xffd12e, 0xfff3a8, 0xc8962a]); this.audio.hiss(500, .15, .22); if (hit === null) return; const a = this.actors[hit]; a.face.set('shock', 1.2, .5); if (a.local) { goo.left = 1.3; this.buzz(.9, 120); } },
+  clearLobs() { for (const l of lobs) scene.remove(l.m); lobs.length = 0; },
+
+  /* ----- starting over, and following a host ----- */
+  abandon() { waits.length = 0; Object.assign(this, { live: null, running: false, pen: null, veil: 0, ownVeil: 0, cpuInit: null }); this.goal(''); this.timer(null); this.audio.mode = 'board'; for (const s of stages) if (s !== this.stage) { s.dispose(); stages.delete(s); } if (this.stage) this.stage.keep = false; this.actors.forEach(a => { a.cheer = 0; a.finished = a.out = false; a.team(null); }); },
+  restart() { this.abandon(); if (!this.net.client) { this.me = 0; play(); } },
+  quit() { if (this.net.client) this.net.leave('You left the server.'); else if (this.stage.key !== 'lobby') this.restart(); },
+  openForm() { form.open(); },
 };
+// What a host may ask of this machine
+G.remote = {
+  show: (t, s, d, c) => G.ui.say(String(t), String(s ?? ''), d || 2, c || undefined), snd: (n, a) => { if (['banana', 'bad', 'tick', 'bonk', 'splash', 'boom', 'drum', 'fanfare'].includes(n)) G.audio[n](...a); }, buzz: (p, ms) => G.buzz(p, ms), burst: (p, n, c) => G.fx.burst(vec(p), Math.min(n, 80), c),
+  mood: (i, m, d, t) => G.actors[i].face.set(m, d, t ?? 0), say: (i, t, m, d) => G.speak(G.actors[i], String(t), m, d), veil: v => { G.ownVeil = v; }, pen: (p, r) => { G.pen = p && { p: vec(p), r }; }, fx: id => G.stage.targets.find(t => t.id === id)?.fx?.(), push: v => loco.shove(vec(v)), lob: (id, by, o, v) => G.fly(id, G.actors[by], vec(o), vec(v)), splat: (id, at, hit) => G.splat(id, at, hit),
+};
+const lobs = [], peelGeo = mergeGeometries([0, 1, 2, 3].map(i => bananaGeometry(.95).rotateZ(1.9).translate(.07, -.02, 0).rotateY(i * Math.PI / 2)));
+const goo = { left: 0, m: [[-.18, .1, .11], [.2, .13, .09], [.05, -.12, .13], [-.27, -.1, .06], [.29, -.06, .07], [0, .2, .06]].map(([x, y, r]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 18), new THREE.MeshBasicMaterial({ color: 0xffd12e, transparent: true, opacity: .9, depthTest: false, depthWrite: false, fog: false })); m.position.set(x, y, -.6); m.renderOrder = 98; m.visible = false; camera.add(m); return m; }) };
+G.voice = new Voice(G); G.net = new Net(G); G.voice.volume = settings.volume; G.do = actions(G);
+function moveLobs(dt) {
+  for (const l of [...lobs]) {
+    l.t += dt; l.v.y -= 9.8 * dt; l.p.addScaledVector(l.v, dt); l.m.position.copy(l.p); l.m.rotation.set(l.t * 9, l.t * 7, 0); let hit = null;
+    if (!G.net.client && l.t > .06) { hit = G.actors.find(a => a !== l.by && !a.out && Math.hypot(a.pos.x - l.p.x, a.pos.y + .5 - l.p.y, a.pos.z - l.p.z) < .48); if (hit) { const at = arr(l.p); G.splat(l.id, at, hit.id); G.net.event('splat', [l.id, at, hit.id]); G.stage.onSplat?.(l.by, hit); if (!hit.human && Math.random() < .5) G.say(hit, ['MY FACE!', 'Is this... potassium?!', 'Rude!', 'Who threw that?!'][Math.floor(Math.random() * 4)], 'angry', 1.6); continue; } }
+    const y = G.stage.world.ground(l.p.x, l.p.z, l.p.y + .35, .4); if (y !== null || l.t > 5 || l.p.y < G.stage.killY) G.splat(l.id, arr(l.p), null);
+  }
+  goo.left -= dt; goo.m.forEach((m, i) => { m.visible = goo.left > 0; if (m.visible) { m.scale.set(Math.min(1, goo.left * 2), Math.min(1, goo.left * 2) * (1 + (1.3 - goo.left) * .4), 1); m.position.y -= dt * .05 * (i % 3); } });
+}
+// Two raised hands meeting is a high five. On the board it pays, once a minute per pair.
+const fives = new Map();
+function highFives() {
+  if (G.net.client || !G.net.on || G.running) return; const H = G.actors.filter(a => a.human);
+  H.forEach((a, i) => H.slice(i + 1).forEach(b => { const k = a.id + '-' + b.id, last = fives.get(k) || { at: -9, paid: -99 }; if (G.time - last.at < 2) return; for (const p of a.hands) for (const q of b.hands) if (p.distanceTo(q) < .22 && p.y > a.pos.y + .45) { last.at = G.time; const pay = G.stage.key === 'board' && G.time - last.paid > 60; if (pay) { last.paid = G.time; a.bananas += 2; b.bananas += 2; } fives.set(k, last); G.burst(p.clone().lerp(q, .5), 24, [0xffc91f, 0xff8fd0, 0x6affe0]); G.snd('banana'); G.show('High five!', pay ? `+2 bananas for ${a.name} and ${b.name}` : `${a.name} and ${b.name}`, 1.4); for (const o of [a, b]) { G.buzzTo(o, 1, 90); G.mood(o, 'happy', 1.5); } return; } }));
+}
+// Name tags float over real players
+const tags = G.actors.map(() => { const p = new Panel(1.1, .24, 512); p.mesh.visible = false; scene.add(p.mesh); return p; });
+function nameTags() { G.actors.forEach((a, i) => { const m = tags[i].mesh, on = m.visible = a.human && !a.local && G.started; if (!on) return; const talk = a.voice > .015, d = loco.head.distanceTo(a.pos); tags[i].draw([{ t: a.name, size: 84, color: talk ? '#8dff8a' : '#ffffff' }], { pad: 24, edge: talk ? '#8dff8a' : null }); m.position.copy(a.pos); m.position.y += 1.32 + d * .015; m.scale.setScalar(.75 + d * .05); m.lookAt(loco.head); }); }
+function portraits() { const a = G.actors.find(o => o.stale); if (!a || !G.ui.faces) return; a.stale = false; a.face.set('happy', 9); for (let i = 0; i < 70; i++) a.face.update(1 / 60, 0); const y = a.root.rotation.x; a.root.rotation.x = 0; a.root.updateMatrixWorld(true); const cv = G.talk.portrait(a); a.root.rotation.x = y; a.face.left = 0; G.ui.faces[a.id] = { cv, url: cv.toDataURL() }; a.ver = (a.ver || 0) + 1; }
 loco.onSlap = (i, speed, c) => { G.audio.slap(speed, c?.surface); G.buzz(Math.min(1, 0.12 + speed * 0.1), 25, i); };
 
 /* ---------- input ---------- */
@@ -61,9 +134,20 @@ function punch() {
   // On a screen, a slap reaches whatever you are looking at nearby.
   camera.getWorldDirection(fwd); let best = null, bs = 0.86; const d = new V();
   for (const t of G.stage.targets) { if (!t.assist) continue; d.subVectors(t.pos, loco.head); const L = d.length(); if (L > 3.2) continue; const s = d.divideScalar(L).dot(fwd) + (L < 1 ? 0.12 : 0); if (s > bs) { bs = s; best = t; } }
-  if (best) { best.hit(i); G.audio.slap(4, 'wood'); }
+  if (best) { G.touch(best, i); G.audio.slap(4, 'wood'); }
+  if (G.stage.shoves) { let near = null, nd = 1.75; for (const a of G.actors) if (!a.local) { d.subVectors(a.pos, G.player.pos); const L = d.length(); if (L < nd && (d.x * fwd.x + d.z * fwd.z) / (L || 1) > .4) { nd = L; near = a; } } if (near) shoveFrom(near); }
 }
-addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyM') mute(); if (e.code === 'KeyF') punch(); if (G.started && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
+function shoveFrom(a) { if (G.net.client) { if (G.time - (G.shoveT ?? -9) > .4) { G.shoveT = G.time; G.net.send({ t: 'shove', id: a.id }); } } else G.tryShove(G.player, a); }
+function throwFlat() { if (!G.started || G.vr) return; camera.getWorldDirection(fwd); G.lob(G.player, loco.head.clone().addScaledVector(fwd, .45), fwd.clone().multiplyScalar(10).setY(fwd.y * 10 + 1.6), ++lobN); }
+function emote(k) { if (!G.started) return; if (G.net.client) G.net.send({ t: 'mood', k }); else G.emote(G.player, k); }
+let lobN = 0; const held = [0, 1].map(() => { const m = new THREE.Mesh(peelGeo, litMat); m.visible = false; m.userData.shared = true; scene.add(m); return { m, on: false, track: [] }; });
+// Hold trigger to pick up a peel, swing, let go
+function throwVR(i, h, dt) {
+  const q = held[i], at = shown[i]; q.track.push([G.time, at.clone()]); while (q.track.length > 2 && G.time - q.track[0][0] > .09) q.track.shift();
+  if (h.trigger && !q.was && G.stage.throws) { q.on = true; G.buzz(.4, 30, i); } if (q.on && !h.trigger) { q.on = false; const [t0, p0] = q.track[0], v = at.clone().sub(p0).divideScalar(Math.max(.02, G.time - t0)).multiplyScalar(1.5).clampLength(0, 15); if (v.length() > 1.2) G.lob(G.player, at.clone(), v, ++lobN); }
+  if (!G.stage.throws || !h.valid) q.on = false; q.was = h.trigger; q.m.visible = q.on; q.m.position.copy(at); q.m.position.y += .06;
+}
+addEventListener('keydown', e => { if (e.repeat || form.isOpen) return; if (e.code === 'KeyQ') throwFlat(); if (e.code === 'KeyE' && G.started) form.open(); { const k = /^Digit([1-4])$/.exec(e.code); if (k) emote(k[1] - 1); } keys.add(e.code); if (e.code === 'KeyM') mute(); if (e.code === 'KeyF') punch(); if (G.started && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const turnView = (dx, dy, k) => { loco.yaw -= dx * k; view.pitch = Math.max(-1.45, Math.min(1.45, view.pitch - dy * k)); };
 let drag = null;
@@ -80,18 +164,22 @@ addEventListener('pointermove', e => {
 const lift = e => { if (e.pointerId === stick.id) Object.assign(stick, { id: null, x: 0, y: 0 }); if (e.pointerId === look.id) { if (look.moved < 8 && e.type === 'pointerup') punch(); look.id = null; } if (drag && e.pointerType !== 'touch') { if (drag.moved < 5 && document.pointerLockElement !== canvas) punch(); drag = null; } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 const jb = $('jump'); jb.addEventListener('pointerdown', e => { e.preventDefault(); jumpBtn = true; jb.setPointerCapture(e.pointerId); }); for (const n of ['pointerup', 'pointercancel']) jb.addEventListener(n, () => { jumpBtn = false; }); $('slap').addEventListener('pointerdown', e => { e.preventDefault(); punch(); });
+$('throw').addEventListener('pointerdown', e => { e.preventDefault(); throwFlat(); });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-function readXR(frame) {
-  const vp = frame.getViewerPose(refSpace); if (vp) { xrIn.head.copy(vp.transform.position); headQ.copy(vp.transform.orientation); fwd.set(0, 0, -1).applyQuaternion(headQ); if (Math.hypot(fwd.x, fwd.z) > 0.2) G.headYaw = Math.atan2(-fwd.x, -fwd.z); }
+function readXR(frame, dt) {
+  const vp = frame.getViewerPose(refSpace); if (vp) { xrIn.head.copy(vp.transform.position); headQ.copy(vp.transform.orientation); fwd.set(0, 0, -1).applyQuaternion(headQ); if (Math.hypot(fwd.x, fwd.z) > 0.2) G.headYaw = Math.atan2(-fwd.x, -fwd.z); G.headPitch = Math.asin(Math.max(-1, Math.min(1, fwd.y))); }
   xrIn.hands.forEach(h => { h.valid = false; }); let turn = 0;
   for (const src of frame.session.inputSources) {
     const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1; if (i < 0) continue; const h = xrIn.hands[i];
     const g = frame.getPose(src.gripSpace || src.targetRaySpace, refSpace), r = frame.getPose(src.targetRaySpace, refSpace); if (!g) continue;
-    h.valid = true; h.pos.copy(g.transform.position); h.quat.copy((r || g).transform.orientation); const b = src.gamepad?.buttons; h.grip = !!(b?.[1]?.pressed || b?.[1]?.value > 0.6);
+    h.valid = true; h.pos.copy(g.transform.position); h.quat.copy((r || g).transform.orientation); const b = src.gamepad?.buttons; h.grip = !!(b?.[1]?.pressed || b?.[1]?.value > 0.6); h.trigger = !!(b?.[0]?.pressed || b?.[0]?.value > 0.6);
+    [4, 5].forEach((n, j) => { const on = !!b?.[n]?.pressed, k = i * 2 + j; if (on && !h['b' + n]) emote(k); h['b' + n] = on; });
+    if (i === 0) { G.leaveT = b?.[3]?.pressed ? (G.leaveT || 0) + dt : 0; if (G.leaveT > 1.5) { G.leaveT = -99; G.quit(); } }
     if (i === 1) turn = src.gamepad?.axes[2] || 0;
   }
-  if (Math.abs(turn) < 0.3) snapReady = true; else if (snapReady && Math.abs(turn) > 0.7) { snapReady = false; loco.turn(-Math.sign(turn) * Math.PI / 6); }
+  if (!settings.turn) { if (Math.abs(turn) > 0.15) loco.turn(-turn * dt * 2.1); }
+  else if (Math.abs(turn) < 0.3) snapReady = true; else if (snapReady && Math.abs(turn) > 0.7) { snapReady = false; loco.turn(-Math.sign(turn) * settings.turn * Math.PI / 180); }
 }
 
 /* ---------- one tick of the game ---------- */
@@ -104,7 +192,7 @@ function moveHuman(dt) {
   }
   if (G.pen) { const dx = loco.head.x - G.pen.p.x, dz = loco.head.z - G.pen.p.z, d = Math.hypot(dx, dz); if (d > G.pen.r) { const s = G.pen.r / d - 1; loco.pos.x += dx * s; loco.pos.z += dz * s; loco.syncHead(); } }
   G.track();
-  if (G.player.pos.y < G.stage.killY) { G.audio.splash(); G.fx.burst(loco.head, 20, [0x8fdcd0, 0xffffff]); if (!G.stage.onFall?.()) { const [p, yw] = G.stage.respawn(); G.teleport(p, yw); } }
+  if (G.player.pos.y < G.stage.killY && !(G.stage.fallOut && G.running && !G.player.out)) { G.audio.splash(); G.fx.burst(loco.head, 20, [0x8fdcd0, 0xffffff]); const [p, yw] = G.player.out && G.running && G.stage.perch ? [G.stage.perch, G.stage.perchYaw] : G.stage.respawn(); G.teleport(p, yw); }
   rig.position.copy(loco.pos); rig.rotation.y = loco.yaw;
   if (G.vr) xrIn.hands.forEach((h, i) => { qYaw.setFromAxisAngle(UP, loco.yaw); quats[i].copy(qYaw).multiply(h.quat); if (h.valid) shown[i].copy(loco.hands[i].last); });
   else {
@@ -116,16 +204,19 @@ function moveHuman(dt) {
     }
   }
   G.player.poseHuman(loco.head, G.player.yaw, shown, quats, G); Object.assign(G.audio.listener, { x: loco.head.x, y: loco.head.y, z: loco.head.z });
+  if (G.vr) for (const i of [0, 1]) { if (G.stage.shoves && xrIn.hands[i].valid) { const sp = shown[i].distanceTo(held[i].last ||= shown[i].clone()) / dt; held[i].last.copy(shown[i]); if (sp > 1.4 && sp < 30) for (const a of G.actors) if (!a.local && Math.hypot(a.pos.x - shown[i].x, a.pos.z - shown[i].z) < .44 && Math.abs(a.pos.y + .5 - shown[i].y) < .55) { shoveFrom(a); G.buzz(.8, 60, i); } } throwVR(i, xrIn.hands[i], dt); }
   if (G.vr) for (const i of [0, 1]) for (const t of [...G.stage.targets]) {
-    const now = xrIn.hands[i].valid && (t.test ? t.test(shown[i]) : shown[i].distanceTo(t.pos) < t.r + 0.07); if (now && !inside[i].has(t)) { inside[i].add(t); G.buzz(0.7, 40, i); t.hit(i); } else if (!now) inside[i].delete(t);
+    if (t.local) continue;
+    const now = xrIn.hands[i].valid && (t.test ? t.test(shown[i]) : shown[i].distanceTo(t.pos) < t.r + 0.07); if (now && !inside[i].has(t)) { inside[i].add(t); G.buzz(0.7, 40, i); G.touch(t, i); } else if (!now) inside[i].delete(t);
   }
 }
 G.step = dt => {
   if (!G.stage) return;
   G.time += dt; const s = G.stage; G.player.show(G.started); if (G.started) moveHuman(dt); else orbit();
   for (const f of [...s.updaters]) f(dt, G.time); for (const a of G.actors) a.update(dt, G.time, G);
-  G.fx.update(dt); veil.material.opacity += (G.veil - veil.material.opacity) * Math.min(1, dt * 14); veil.visible = veil.material.opacity > 0.01;
-  G.ui.scores(G.actors.map(a => (G.live ? { id: a.id, name: a.name, color: a.cast.color, score: G.live[a.id], dim: a.out } : { id: a.id, name: a.name, color: a.cast.color, golds: a.golds, bananas: a.bananas })));
+  moveLobs(dt); highFives(); G.voice.update(dt); nameTags(); portraits(); G.net.tick(dt); form.tick(dt); G.ui.goal = G.goalNow[1] === G.me ? G.goalNow[2] : G.goalNow[0];
+  G.fx.update(dt); veil.material.opacity += (Math.max(G.veil, G.ownVeil) - veil.material.opacity) * Math.min(1, dt * 14); veil.visible = veil.material.opacity > 0.01;
+  G.ui.scores(G.actors.map(a => (G.live ? { id: a.id, name: a.name, color: a.cast.color, score: G.live[a.id], dim: a.out, v: a.ver, me: a.local, talk: a.voice > .015 } : { id: a.id, name: a.name, color: a.cast.color, golds: a.golds, bananas: a.bananas, v: a.ver, me: a.local, talk: a.voice > .015 })));
   G.ui.update(dt, G.vr, loco.head, G.player.yaw, G.vr && xrIn.hands[0].valid ? shown[0] : null);
   G.talk.update(dt, G.time, G.vr, loco.head, G.ui.yaw, camera);
   for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i], ok = w.cond(); if (ok || G.time >= w.end) { waits.splice(i, 1); w.res(!!ok); } }
@@ -135,16 +226,19 @@ G.step = dt => {
 function orbit() { const a = Math.sin(G.time * 0.12) * 0.35, wide = innerWidth / innerHeight > 1; rig.position.set(Math.sin(a) * 5.4 + (wide ? -1 : 0), 1.35, 1.6 + Math.cos(a) * 1.2); rig.rotation.y = a * 0.9 + (wide ? 0.24 : 0); camera.position.set(0, 0, 0); camera.rotation.set(wide ? 0.05 : -0.12, 0, 0); }
 
 /* ---------- game flow ---------- */
-let choose = null;
+const CHAT = ['Slap the drum! SLAP IT!', 'I ate the instructions.', 'Nice hat. Mine is nicer.', 'Is that lava? That is definitely lava.', 'I call the golden banana!'], some = l => l[Math.floor(Math.random() * l.length)];
 async function lobby() {
-  const chosen = new Promise(r => { choose = r; }), s = buildLobby(G, c => choose(c)); if (G.stage) await G.fadeOut();
-  G.setStage(s); G.live = null; G.timer(null); G.goal(G.started && !G.vr ? 'Slap the drum to start' : ''); G.actors.forEach((a, i) => { a.stopThinking(); a.cheer = 0; if (!a.human) { a.place(s.spawns[i], s.yaws[i]); a.think = () => { a.cool = 2 + Math.random() * 5; Math.random() < 0.5 ? (a.cheer = 1.2, G.started && G.talk.left < -2 && G.say(a, ['Slap the drum! SLAP IT!', 'I ate the instructions.', 'Nice hat. Mine is nicer.', 'Is that lava? That is definitely lava.', 'I call the golden banana!'][Math.floor(Math.random() * 5)], ['shock', 'smug', 'happy', 'angry'][Math.floor(Math.random() * 4)], 3)) : a.hopTo(a.pos, { dur: 0.45, height: 0.45 }); }; a.cool = Math.random() * 4; } }); G.teleport(s.spawns[0], 0); G.fadeIn(); return chosen;
+  let choose; const chosen = new Promise(r => { choose = r; }), s = buildLobby(G); s.hits.go = () => choose({ rounds: s.st.rounds }); for (const n of [3, 5, 8]) s.hits['r' + n] = () => { s.st.rounds = n; };
+  s.hits.ease = () => { G.ease = s.st.ease = { 2.4: 1.6, 1.6: 1, 1: 2.4 }[s.st.ease]; }; for (const d of MINIGAMES) s.hits['mg:' + d.key] = () => choose({ practice: d });
+  if (G.stage) await G.fadeOut(); G.setStage(s); G.live = null; G.timer(null); G.goal(G.started && !G.vr ? 'Slap the drum to start' : '');
+  G.actors.forEach((a, i) => { a.stopThinking(); a.cheer = 0; a.finished = false; a.team(null); G.tp(a, s.spawns[i], s.yaws[i]); });
+  G.cpus(a => { a.think = () => { a.cool = 2 + Math.random() * 5; Math.random() < 0.5 ? (a.cheer = 1.2, G.started && G.talk.left < -2 && G.say(a, some(CHAT), some(['shock', 'smug', 'happy', 'angry']), 3)) : a.hopTo(a.pos, { dur: 0.45, height: 0.45 }); }; }); G.fadeIn(); return chosen;
 }
-async function main() {
-  G.actors.forEach(a => { a.face.set('happy', 9); for (let i = 0; i < 70; i++) a.face.update(1 / 60, 0); a.root.rotation.y = 0; a.root.position.set(0, 0, 0); a.root.updateMatrixWorld(true); }); G.ui.faces = G.actors.map(a => { const cv = G.talk.portrait(a); a.face.left = 0; return { cv, url: cv.toDataURL() }; });
-  for (;;) { G.actors.forEach(a => a.reset()); const c = await lobby(); G.goal(''); await G.wait(0.4); if (c.practice) { await playMinigame(G, c.practice, true); } else await playParty(G, c.rounds); }
+async function play() { // the host's game, over and over. abandon() leaves it waiting forever, which ends it.
+  for (;;) { G.actors.forEach(a => a.reset()); const c = await lobby(); G.goal(''); await G.wait(0.4); if (c.practice) await playMinigame(G, c.practice, true); else await playParty(G, c.rounds); }
 }
-function begin() { G.started = true; document.body.classList.add('playing'); G.audio.start(); G.goal(G.vr ? '' : 'Slap the drum to start'); const s = G.stage; G.teleport(s.spawns[0], s.yaws[0]); }
+function main() { G.player.look(cleanLook(myLook())); G.actors.forEach(a => { a.root.rotation.y = 0; a.root.position.set(0, 0, 0); }); G.ui.faces = []; for (const _ of G.actors) portraits(); play(); }
+function begin() { G.started = true; document.body.classList.add('playing'); G.audio.start(); if (!G.net.client) G.goal(G.vr || G.stage.key !== 'lobby' ? '' : 'Slap the drum to start'); G.teleport(...G.stage.respawn()); }
 function mute() { $('mute').textContent = G.audio.toggle() ? 'Sound off' : 'Sound on'; }
 $('mute').addEventListener('click', mute); $('play').addEventListener('click', () => { begin(); canvas.focus(); });
 
@@ -172,20 +266,24 @@ async function enterVR() {
     if (document.pointerLockElement) document.exitPointerLock();
     await renderer.xr.setSession(s); session = s; refSpace = renderer.xr.getReferenceSpace(); G.vr = true; Object.assign(stick, { id: null, x: 0, y: 0 }); keys.clear(); jumpBtn = false; loco.resetHands(); loco.headLocal.set(0, 1.6, 0);
     if (!G.started) begin(); else { G.audio.start(); G.teleport(G.player.pos.clone(), G.player.yaw); } G.settle = 4; // re-place once the first real head pose arrives
-    if (G.ui.goal === 'Slap the drum to start') G.goal('');
+    if (G.goalNow[0] === 'Slap the drum to start') G.goal('');
     s.addEventListener('end', () => { const p = G.player.pos.clone(), y = G.player.yaw; session = null; G.vr = false; loco.headLocal.set(0, 0, 0); loco.vel.set(0, 0, 0); G.teleport(p, y); resize(); });
   } catch (e) {
-    s?.end?.().catch(() => {}); const why = `VR did not start: ${e.message || e.name}.`; tell(`${why} Press Enter VR to try again.`); playBtn.hidden = false; if (G.started) G.ui.say('VR did not start', e.message || e.name, 5);
+    s?.end?.().catch(() => {}); const why = `VR did not start: ${e.message || e.name}.`; tell(`${why} Press Enter VR to try again.`); playBtn.hidden = false; if (G.started) G.show('VR did not start', e.message || e.name, 5, undefined, { here: true });
   } finally { entering = false; }
 }
 vrBtn.addEventListener('click', enterVR); hudVr.addEventListener('click', enterVR);
 
+const form = setupForm(G, { framed, home: HOME }); $('quit').addEventListener('click', () => { G.quit(); canvas.focus(); });
 function resize() { if (renderer.xr.isPresenting) return; const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w > h ? 74 : 88; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
+// If a headset cannot hold a steady rate, the ink outlines go first: they are nearly half the drawing
+let pace = 1 / 72, seen = 0; const dropInk = () => scene.traverse(o => { if (o.userData.ink) o.visible = false; });
+function watchSpeed(dt) { pace += (dt - pace) * .01; seen += dt; if (!inkBody.userData.off && seen > 6 && pace > 1 / 58) { inkBody.userData.off = true; dropInk(); } }
 let last = 0; G.manual = false;
 renderer.setAnimationLoop((t, frame) => {
-  const dt = Math.min(1 / 20, Math.max(0.001, (t - last) / 1000)); last = t; if (G.manual) return;
-  if (G.vr && frame) { refSpace = renderer.xr.getReferenceSpace(); if (refSpace) readXR(frame); if (G.settle && --G.settle === 0) { loco.headLocal.copy(xrIn.head); G.teleport(G.player.pos.clone(), G.player.yaw); } }
+  const dt = Math.min(1 / 20, Math.max(0.001, (t - last) / 1000)); last = t; if (G.manual) return; if (G.vr) watchSpeed(dt);
+  if (G.vr && frame) { refSpace = renderer.xr.getReferenceSpace(); if (refSpace) readXR(frame, dt); if (G.settle && --G.settle === 0) { loco.headLocal.copy(xrIn.head); G.teleport(G.player.pos.clone(), G.player.yaw); } }
   G.step(dt); renderer.render(scene, camera);
 });
 document.fonts.load('40px "Lilita One"').catch(() => {}).finally(main);

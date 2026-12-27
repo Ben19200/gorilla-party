@@ -1,6 +1,6 @@
 # Gorilla Party
 
-A VR party game for one player and three computer gorillas. You move with your arms.
+A cel-shaded VR party game for up to four gorillas, online or against the computer. You move with your arms.
 
 - `npm install`, then `npm run build` makes `dist/index.html`: one file, no server code.
 - `npm run serve` serves it locally.
@@ -14,14 +14,26 @@ A VR party game for one player and three computer gorillas. You move with your a
 | Climb | Hold grip on wood and leaves, or keep slapping | Hold jump beside it |
 | Slap | Hit things | Click or F |
 | Turn | Right stick | Mouse, or right thumb |
+| Throw a peel | Hold trigger, swing, let go | Q or Throw |
+| Make a face | A B X Y | 1 to 4 |
+| Settings | The computer on the island | E, or Online and settings |
+| Back to island / leave | Hold the left stick in for 1.5 seconds | Back to island |
 | Scores | Raise your left hand | Always shown |
+
+## Playing online
+- **Play public** puts you in the first public server with a free seat. **Private code** joins that server, or opens it if nobody is there. `https://your-site/#CODE` is an invite link.
+- Computer gorillas fill empty seats, and hand them over when somebody joins, even mid-game.
+- The first player in is the host: their machine runs the rules. If they leave, that server closes. They should keep the game open and in view.
+- Players connect directly to each other (WebRTC), so the others in a server can technically see your internet address. The free public [PeerJS](https://peerjs.com) service introduces them; it has no uptime promise. To use your own, run `npx peerjs` somewhere and set its address in `options()` in `src/net.js`.
+- Voice is off until you turn your mic on. Anyone can mute anyone for themselves, and the host can kick.
 
 ## Where things are
 - `src/locomotion.js` arm movement; feel is tuned in `TUNE` at the top
 - `src/board.js` lobby, island, pads, turns, awards
-- `src/minigames.js` the five minigames; add another to `MINIGAMES`
+- `src/minigames.js` the seven minigames; add another to `MINIGAMES`
+- `src/net.js` rooms, host and guests; `src/voice.js` voice chat; `src/computer.js` the island computer; `src/form.js` the same on a screen; `src/settings.js` what is remembered
 - `src/gorilla.js` characters (`CAST`) and expressions (`MOODS`)
 - `src/decor.js` sky, sea, scenery; `src/ui.js` signs and the face cam
 
 ## Tests
-`npm test` (movement), `npm run test:games`, `npm run test:party`, `npm run test:vr` (emulated Quest 3). The last three need Playwright.
+`npm test` (movement), `npm run test:games`, `npm run test:party`, `npm run test:vr` (emulated Quest 3), `npm run test:online` (several browsers playing each other through a local PeerJS server). All but the first need Playwright.
