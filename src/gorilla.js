@@ -60,11 +60,11 @@ const shadowMat = new THREE.MeshBasicMaterial({ color: 0x10202a, transparent: tr
 export class Actor {
   constructor(id, scene) {
     this.id = id; this.scene = scene; this.human = this.local = id === 0; this.home = CAST[id]; this.pid = null;
-    this.pos = new V(); this.yaw = 0; this.pitch = 0; this.hands = [new V(), new V()]; this.quats = [new THREE.Quaternion(), new THREE.Quaternion()]; this.handV = [0, 0]; this.curls = [[.2, .25, .15], [.2, .25, .15]]; this.net = null; this.air = null;
+    this.pos = new V(); this.yaw = 0; this.pitch = 0; this.hands = [new V(), new V()]; this.quats = [new THREE.Quaternion(), new THREE.Quaternion()]; this.handV = [0, 0]; this.curls = [[.2, .25, .15], [.2, .25, .15]]; this.net = null;
     this.root = new THREE.Group(); scene.add(this.root); this.look(CAST[id]);
     this.shadow = new THREE.Mesh(shadowGeo, shadowMat.clone()); scene.add(this.shadow);
     this.phase = Math.random() * 9; this.cheer = 0;
-    this.reset(); this.stopThinking();
+    this.reset(); this.ready();
   }
   // Name and cap change at once; a new coat means growing a new body
   look({ name, color, coat }) {
@@ -75,52 +75,33 @@ export class Actor {
     }
     this.face.hat.material.color.set(color); this.stale = true; this.root.visible = !this.local;
   }
-  role(human, local) { if (human && !this.human) { this.think = null; this.hop = null; this.after = null; } this.human = human; this.local = local; this.net = null; this.air = null; this.face.lookUp = 0; this.root.visible = !local; }
+  role(human, local) { this.human = human; this.local = local; this.net = null; this.face.lookUp = 0; this.root.visible = !local; }
   reset() { this.bananas = 10; this.peak = 10; this.lucky = 0; this.pad = 'B'; this.golds = 0; this.wins = 0; this.tile = 0; }
-  team(color) { this.shadow.material.color.set(color ?? 0x10202a); this.shadow.material.opacity = color == null ? .32 : .75; this.ring = color == null ? 1 : 1.5; }
-  stopThinking() { this.think = null; this.hop = null; this.after = null; this.cool = 0; this.out = false; }
-  place(p, yaw = this.yaw) { this.pos.copy(p); this.yaw = yaw; this.hop = null; this.after = null; }
-  get busy() { return !!this.hop; }
+  team(color) { this.tint = color ?? null; this.shadow.material.color.set(color ?? 0x10202a); this.shadow.material.opacity = color == null ? .32 : .75; this.ring = color == null ? 1 : 1.5; }
+  ready() { this.out = this.finished = false; }
+  place(p, yaw = this.yaw) { this.pos.copy(p); this.yaw = yaw; }
   turnTo(p) { this.yaw = Math.atan2(-(p.x - this.pos.x), -(p.z - this.pos.z)); }
-  // CPU gorillas travel in arcs, like a good arm-swing bound
-  hopTo(to, { dur, height, then } = {}) {
-    const d = this.pos.distanceTo(to), up = Math.max(0, to.y - this.pos.y);
-    this.hop = { from: this.pos.clone(), to: to.clone(), t: 0, dur: dur || 0.28 + d * 0.07, h: height ?? 0.35 + up * 0.45 + d * 0.06 };
-    this.after = then || null;
-    if (d > 0.1) this.turnTo(to);
-  }
   update(dt, t, G) {
-    this.peak = Math.max(this.peak, this.bananas); if ((this.hop || this.air) && this.face.left <= 0) this.face.set('strain', .15); else if (this.cheer > 0 && this.face.left <= 0) this.face.set('happy', .4, .4); this.face.update(dt, t); if (this.local) return;
-    if (this.net) { // someone else's machine says where this one is
-      const n = this.net, k = Math.min(1, dt * 14), far = this.pos.distanceToSquared(n.pos) > 9; far ? this.pos.copy(n.pos) : this.pos.lerp(n.pos, k); this.yaw = n.yaw; this.air = n.air;
-      if (this.human) { this.face.lookUp += (Math.max(-.7, Math.min(.7, n.pitch)) - this.face.lookUp) * k; this.hands.forEach((h, i) => { v4.copy(h); far ? h.copy(n.hands[i]) : h.lerp(n.hands[i], Math.min(1, dt * 20)); this.handV[i] = h.distanceTo(v4) / dt; this.quats[i].slerp(n.quats[i], k); }); this.poseRemote(dt); } else this.pose(dt, t); this.shadowAt(G); return;
-    }
-    if (this.human) { this.poseRemote(dt); return; }
-    if (this.hop) {
-      const h = this.hop; h.t += dt / h.dur;
-      const k = Math.min(1, h.t);
-      this.pos.lerpVectors(h.from, h.to, k); this.pos.y += 4 * h.h * k * (1 - k);
-      if (k >= 1) { this.hop = null; G.audio.thud(this.pos, 0.25); const f = this.after; this.after = null; f && f(); }
-    } else if (this.think) { this.cool -= dt / G.ease; if (this.cool <= 0) this.think(this, dt); }
-    this.pose(dt, t);
-    this.shadowAt(G);
+    this.peak = Math.max(this.peak, this.bananas); if (this.cheer > 0 && this.face.left <= 0) this.face.set('happy', .4, .4); this.face.update(dt, t); this.cheer = Math.max(0, this.cheer - dt);
+    const here = this.human && !(this.local && G.started); this.root.visible = here; this.show(this.human); if (!here) return;
+    if (!this.net) { this.pose(dt, t); this.shadowAt(G); return; } // nobody steering: your own gorilla behind the title screen
+    const n = this.net, k = Math.min(1, dt * 14), far = this.pos.distanceToSquared(n.pos) > 9; far ? this.pos.copy(n.pos) : this.pos.lerp(n.pos, k); this.yaw = n.yaw;
+    this.face.lookUp += (Math.max(-.7, Math.min(.7, n.pitch)) - this.face.lookUp) * k; this.hands.forEach((h, i) => { v4.copy(h); far ? h.copy(n.hands[i]) : h.lerp(n.hands[i], Math.min(1, dt * 20)); this.handV[i] = h.distanceTo(v4) / dt; this.quats[i].slerp(n.quats[i], k); }); this.poseRemote(dt); this.shadowAt(G);
   }
   pose(dt, t) {
     const r = this.root; r.position.copy(this.pos);
     let dy = this.yaw - r.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); r.rotation.y += dy * Math.min(1, dt * 12);
-    this.cheer = Math.max(0, this.cheer - dt);
-    const cheer = this.cheer > 0, air = this.hop ? Math.min(1, this.hop.t) : this.air, k = air || 0, bob = Math.sin(t * 2.4 + this.phase);
+    const cheer = this.cheer > 0, bob = Math.sin(t * 2.4 + this.phase);
     if (cheer) r.position.y += Math.abs(Math.sin(t * 9 + this.phase)) * 0.22;
-    r.rotation.x = air ? (0.5 - k) * 0.7 : 0; r.rotation.z = cheer ? Math.sin(t * 9) * 0.12 : 0;
-    r.scale.y = 1 + (air ? Math.sin(k * Math.PI) * 0.1 : bob * 0.015);
+    r.rotation.x = 0; r.rotation.z = cheer ? Math.sin(t * 9) * 0.12 : 0;
+    r.scale.y = 1 + bob * 0.015;
     r.updateMatrixWorld();
     this.arms.forEach((a, i) => {
       const s = i ? 1 : -1, hand = this.hands[i];
       if (cheer) hand.set(s * 0.42, 1.2 + Math.sin(t * 9 + i * 1.5) * 0.12, -0.05);
-      else if (air) hand.set(s * 0.36, 0.1 + Math.sin(k * Math.PI) * 0.6, 0.3 - k * 0.85);
       else hand.set(s * 0.4, 0.075 + Math.max(0, Math.sin(t * 1.3 + this.phase + i * 3)) * 0.02, -0.2);
       r.localToWorld(hand); r.localToWorld(v1.set(s * SHOULDER[0], SHOULDER[1], SHOULDER[2])); const c = this.curls[i], drum = n => Math.max(0, Math.sin(t * 2.1 + this.phase + n * .9 + i * 2)) ** 6 * .5; // idle fingers drum the ground
-      if (cheer) for (let n = 0; n < 3; n++) c[n] = .5 + .5 * Math.sin(t * 11 + n * 1.3 + i); else if (air) c[0] = c[1] = c[2] = k < .3 ? .7 : .05; else for (let n = 0; n < 3; n++) c[n] = .12 + drum(n);
+      if (cheer) for (let n = 0; n < 3; n++) c[n] = .5 + .5 * Math.sin(t * 11 + n * 1.3 + i); else for (let n = 0; n < 3; n++) c[n] = .12 + drum(n);
       a.set(v1, hand, r.quaternion, r.rotation.y, c);
     });
   }

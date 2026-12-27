@@ -8,6 +8,7 @@ import { Voice } from './voice.js';
 import { actions, turnName } from './computer.js';
 import { settings, TURNS, cleanLook, cleanCode, myLook } from './settings.js';
 import { setupForm } from './form.js';
+import { Menu } from './menu.js';
 import { bananaGeometry, litMat, inkBody } from './build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skyU, skyMat } from './decor.js';
@@ -38,9 +39,13 @@ const loco = new Locomotion(), waits = [];
 const EMOTES = [['Ooh ooh AHH AHH!', 'happy'], ['GRRRRRR!', 'angry'], ['WHAAAAT?!', 'shock'], ['Heh heh heh.', 'smug']], stages = new Set(), arr = v => [v.x, v.y, v.z], vec = a => new V(a[0], a[1], a[2]); let serial = 0;
 // Calls that change what players see or hear act here and are also sent to everyone the host is running
 const G = window.gorillaParty = {
-  scene, renderer, camera, loco, vr: false, time: 0, stage: null, live: null, pen: null, running: false, started: false, me: 0, cpuInit: null, goalNow: ['', null, ''],
+  scene, renderer, camera, loco, vr: false, time: 0, stage: null, live: null, pen: null, running: false, started: false, me: 0, goalNow: ['', null, ''],
   audio: new Audio(), ui: new UI(scene), talk: new TalkBox(renderer, scene), fx: new Sparks(), actors: [0, 1, 2, 3].map(i => new Actor(i, scene)),
   get player() { return this.actors[this.me]; },
+  get gang() { return this.actors.filter(a => a.human); }, // the real players. There are four seats, and empty ones stay out of sight
+  other(a) { const l = this.gang.filter(o => o !== a); return l[Math.floor(Math.random() * l.length)] || null; },
+  // A seat for somebody who arrives part-way through. In knockout games they watch until the next one.
+  admit(a) { const s = this.stage, late = this.net.host && !!s.perch, near = this.gang.filter(o => o !== a); a.reset(); a.ready(); if (s.key === 'board') { a.tile = Math.min(...near.map(o => o.tile)); return [s.at(a), s.dirOf(a.tile)]; } if (late) { a.out = a.finished = true; return [s.perch, s.perchYaw]; } return [s.spawns[a.id] || s.spawns.find(Boolean), s.yaws[a.id] || 0]; },
   until(cond, timeout = Infinity) { const end = this.time + timeout; return new Promise(res => waits.push({ cond, end, res })); },
   wait(s) { return this.until(() => false, s); },
   hears({ to, not }) { const has = l => [].concat(l).includes(this.player); return to ? has(to) : !(not && has(not)); },
@@ -55,9 +60,7 @@ const G = window.gorillaParty = {
   speak(a, text, mood, dur) { const talk = Math.min(dur, .4 + text.length * .045); a.face.set(mood, dur + .3, talk); this.talk.show(a, text, dur); this.audio.babble(a.id, talk); },
   goal(t, a, mine) { this.goalNow = [t, a ? a.id : null, mine ?? '']; }, timer(t) { this.ui.timer = t; }, mode(m) { this.audio.mode = m; },
   async countdown(s) { let left = s, beep = 6; const f = dt => { left -= dt; this.timer(left); if (left < beep && left > 0) { beep--; this.snd('tick'); } }; this.stage.updaters.push(f); await this.until(() => left <= 0); this.stage.updaters.splice(this.stage.updaters.indexOf(f), 1); },
-  cpu() { const c = this.actors.filter(a => !a.human); return c[Math.floor(Math.random() * c.length)] || null; },
-  cpus(f) { this.cpuInit = a => { f(a); a.cool = 0.1 + Math.random() * 0.5; }; this.actors.forEach(a => { if (!a.human) this.cpuInit(a); }); },
-  ease: 1.6, veil: 0, ownVeil: 0,
+  veil: 0, ownVeil: 0,
   dim(a, v) { if (!a) this.veil = v; else if (a.local) this.ownVeil = v; else if (a.human) this.net.event('veil', [v], { to: a }); }, async fadeOut(a) { this.dim(a, 1); await this.wait(0.28); }, fadeIn(a) { this.dim(a, 0); },
   setPen(a, p, r) { if (a.local) this.pen = p && { p, r }; else if (a.human) this.net.event('pen', [p && arr(p), r], { to: a }); },
   tp(a, p, yaw) { if (a.local) { this.teleport(p, yaw); return; } a.place(p, yaw); if (a.human && a.net) { a.net.pos.copy(p); a.net.yaw = yaw; a.hands.forEach((h, i) => { h.copy(p); a.net.hands[i].copy(p); }); a.tp++; this.net.event('tp', [arr(p), yaw, a.tp], { to: a }); } },
@@ -76,10 +79,10 @@ const G = window.gorillaParty = {
   /* ----- what players do to things and to each other; decided by the host ----- */
   touch(t, i) { if (t.local) { t.local(); return; } t.fx?.(); if (this.net.client) this.net.send({ t: 'hit', id: t.id }); else { this.net.event('fx', [t.id], { not: this.player }); this.stage.hits[t.id]?.(this.player); } },
   slapped(a, id) { const t = this.stage.targets.find(q => q.id === id); if (!t) return; t.fx?.(); this.net.event('fx', [id], { not: a }); if (Object.hasOwn(this.stage.hits, id)) this.stage.hits[id]?.(a); },
-  tryShove(a, b) { if (!b || a === b || !this.stage.shoves || !this.running || a.finished || b.finished || a.pos.distanceTo(b.pos) > 2.2 || this.time - (a.shoved ?? -9) < .4) return; a.shoved = this.time; this.shove(b, new V(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z).normalize(), 4.4, a); },
+  tryShove(a, b) { if (!b?.human || a === b || !this.stage.shoves || !this.running || a.finished || b.finished || a.pos.distanceTo(b.pos) > 2.2 || this.time - (a.shoved ?? -9) < .4) return; a.shoved = this.time; this.shove(b, new V(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z).normalize(), 4.4, a); },
   shove(b, dir, power) {
     if (!this.running || b.finished) return; const v = dir.clone().multiplyScalar(power).setY(2.2); this.snd('bonk'); this.burst(b.pos.clone().setY(b.pos.y + .6), 8, [0xffffff, 0xffc91f]); this.mood(b, 'shock', .7, .4);
-    if (b.local) loco.shove(v); else if (b.human) this.net.event('push', [arr(v)], { to: b }); else { b.hopTo(b.pos.clone().addScaledVector(dir, power * .42), { dur: .32, height: .35 }); b.cool = .15; }
+    if (b.local) loco.shove(v); else this.net.event('push', [arr(v)], { to: b });
   },
   emote(a, k) { const e = EMOTES[k]; if (!e || this.time - (a.emoted ?? -9) < 1.4) return; a.emoted = this.time; this.say(a, e[0], e[1], 1.7); },
   lob(by, o, v, n = 0) { // a banana peel through the air
@@ -90,7 +93,7 @@ const G = window.gorillaParty = {
   clearLobs() { for (const l of lobs) scene.remove(l.m); lobs.length = 0; },
 
   /* ----- starting over, and following a host ----- */
-  abandon() { waits.length = 0; Object.assign(this, { live: null, running: false, pen: null, veil: 0, ownVeil: 0, cpuInit: null }); this.goal(''); this.timer(null); this.audio.mode = 'board'; for (const s of stages) if (s !== this.stage) { s.dispose(); stages.delete(s); } if (this.stage) this.stage.keep = false; this.actors.forEach(a => { a.cheer = 0; a.finished = a.out = false; a.team(null); }); },
+  abandon() { waits.length = 0; Object.assign(this, { live: null, running: false, pen: null, veil: 0, ownVeil: 0 }); this.goal(''); this.timer(null); this.audio.mode = 'board'; for (const s of stages) if (s !== this.stage) { s.dispose(); stages.delete(s); } if (this.stage) this.stage.keep = false; this.actors.forEach(a => { a.cheer = 0; a.finished = a.out = false; a.team(null); }); },
   restart() { this.abandon(); if (!this.net.client) { this.me = 0; play(); } },
   quit() { if (this.net.client) this.net.leave('You left the server.'); else if (this.stage.key !== 'lobby') this.restart(); },
   openForm() { form.open(); },
@@ -106,7 +109,7 @@ G.voice = new Voice(G); G.net = new Net(G); G.voice.volume = settings.volume; G.
 function moveLobs(dt) {
   for (const l of [...lobs]) {
     l.t += dt; l.v.y -= 9.8 * dt; l.p.addScaledVector(l.v, dt); l.m.position.copy(l.p); l.m.rotation.set(l.t * 9, l.t * 7, 0); let hit = null;
-    if (!G.net.client && l.t > .06) { hit = G.actors.find(a => a !== l.by && !a.out && Math.hypot(a.pos.x - l.p.x, a.pos.y + .5 - l.p.y, a.pos.z - l.p.z) < .48); if (hit) { const at = arr(l.p); G.splat(l.id, at, hit.id); G.net.event('splat', [l.id, at, hit.id]); G.stage.onSplat?.(l.by, hit); if (!hit.human && Math.random() < .5) G.say(hit, ['MY FACE!', 'Is this... potassium?!', 'Rude!', 'Who threw that?!'][Math.floor(Math.random() * 4)], 'angry', 1.6); continue; } }
+    if (!G.net.client && l.t > .06) { hit = G.actors.find(a => a.human && a !== l.by && !a.out && Math.hypot(a.pos.x - l.p.x, a.pos.y + .5 - l.p.y, a.pos.z - l.p.z) < .48); if (hit) { const at = arr(l.p); G.splat(l.id, at, hit.id); G.net.event('splat', [l.id, at, hit.id]); G.stage.onSplat?.(l.by, hit); continue; } }
     const y = G.stage.world.ground(l.p.x, l.p.z, l.p.y + .35, .4); if (y !== null || l.t > 5 || l.p.y < G.stage.killY) G.splat(l.id, arr(l.p), null);
   }
   goo.left -= dt; goo.m.forEach((m, i) => { m.visible = goo.left > 0; if (m.visible) { m.scale.set(Math.min(1, goo.left * 2), Math.min(1, goo.left * 2) * (1 + (1.3 - goo.left) * .4), 1); m.position.y -= dt * .05 * (i % 3); } });
@@ -135,7 +138,7 @@ function punch() {
   camera.getWorldDirection(fwd); let best = null, bs = 0.86; const d = new V();
   for (const t of G.stage.targets) { if (!t.assist) continue; d.subVectors(t.pos, loco.head); const L = d.length(); if (L > 3.2) continue; const s = d.divideScalar(L).dot(fwd) + (L < 1 ? 0.12 : 0); if (s > bs) { bs = s; best = t; } }
   if (best) { G.touch(best, i); G.audio.slap(4, 'wood'); }
-  if (G.stage.shoves) { let near = null, nd = 1.75; for (const a of G.actors) if (!a.local) { d.subVectors(a.pos, G.player.pos); const L = d.length(); if (L < nd && (d.x * fwd.x + d.z * fwd.z) / (L || 1) > .4) { nd = L; near = a; } } if (near) shoveFrom(near); }
+  if (G.stage.shoves) { let near = null, nd = 1.75; for (const a of G.gang) if (!a.local) { d.subVectors(a.pos, G.player.pos); const L = d.length(); if (L < nd && (d.x * fwd.x + d.z * fwd.z) / (L || 1) > .4) { nd = L; near = a; } } if (near) shoveFrom(near); }
 }
 function shoveFrom(a) { if (G.net.client) { if (G.time - (G.shoveT ?? -9) > .4) { G.shoveT = G.time; G.net.send({ t: 'shove', id: a.id }); } } else G.tryShove(G.player, a); }
 function throwFlat() { if (!G.started || G.vr) return; camera.getWorldDirection(fwd); G.lob(G.player, loco.head.clone().addScaledVector(fwd, .45), fwd.clone().multiplyScalar(10).setY(fwd.y * 10 + 1.6), ++lobN); }
@@ -183,7 +186,7 @@ function readXR(frame, dt) {
     { const v = n => Math.max(b?.[n]?.value || 0, b?.[n]?.touched ? .22 : .04), c = h.curl; c[0] = v(0); c[1] = Math.max(.08, v(1)); c[2] = [2, 3, 4, 5].some(n => b?.[n]?.touched || b?.[n]?.pressed) ? .85 : .05; } // lift a finger off the controller and it straightens
     if (src.hand && frame.getJointPose) bareHand(frame, src, h);
     [4, 5].forEach((n, j) => { const on = !!b?.[n]?.pressed, k = i * 2 + j; if (on && !h['b' + n]) emote(k); h['b' + n] = on; });
-    if (i === 0) { G.leaveT = b?.[3]?.pressed ? (G.leaveT || 0) + dt : 0; if (G.leaveT > 1.5) { G.leaveT = -99; G.quit(); } }
+    if (i === 0) { G.leaveT = b?.[3]?.pressed ? (G.leaveT || 0) + dt : 0; if (G.leaveT > 1.5) { G.leaveT = -99; G.quit(); } if (!b?.[3]?.pressed && h.stick > 0 && h.stick < .5) menu.toggle(); h.stick = Math.max(0, G.leaveT); }
     if (i === 1) turn = src.gamepad?.axes[2] || 0;
   }
   if (!settings.turn) { if (Math.abs(turn) > 0.15) loco.turn(-turn * dt * 2.1); }
@@ -212,7 +215,7 @@ function moveHuman(dt) {
     }
   }
   G.player.poseHuman(loco.head, G.player.yaw, shown, quats, G); Object.assign(G.audio.listener, { x: loco.head.x, y: loco.head.y, z: loco.head.z });
-  if (G.vr) for (const i of [0, 1]) { if (G.stage.shoves && xrIn.hands[i].valid) { const sp = shown[i].distanceTo(held[i].last ||= shown[i].clone()) / dt; held[i].last.copy(shown[i]); if (sp > 1.4 && sp < 30) for (const a of G.actors) if (!a.local && Math.hypot(a.pos.x - shown[i].x, a.pos.z - shown[i].z) < .44 && Math.abs(a.pos.y + .5 - shown[i].y) < .55) { shoveFrom(a); G.buzz(.8, 60, i); } } throwVR(i, xrIn.hands[i], dt); }
+  if (G.vr) for (const i of [0, 1]) { if (G.stage.shoves && xrIn.hands[i].valid) { const sp = shown[i].distanceTo(held[i].last ||= shown[i].clone()) / dt; held[i].last.copy(shown[i]); if (sp > 1.4 && sp < 30) for (const a of G.gang) if (!a.local && Math.hypot(a.pos.x - shown[i].x, a.pos.z - shown[i].z) < .44 && Math.abs(a.pos.y + .5 - shown[i].y) < .55) { shoveFrom(a); G.buzz(.8, 60, i); } } throwVR(i, xrIn.hands[i], dt); }
   if (G.vr) for (const i of [0, 1]) for (const t of [...G.stage.targets]) {
     if (t.local) continue;
     const now = xrIn.hands[i].valid && (t.test ? t.test(shown[i]) : shown[i].distanceTo(t.pos) < t.r + 0.07); if (now && !inside[i].has(t)) { inside[i].add(t); G.buzz(0.7, 40, i); G.touch(t, i); } else if (!now) inside[i].delete(t);
@@ -220,33 +223,34 @@ function moveHuman(dt) {
 }
 G.step = dt => {
   if (!G.stage) return;
-  G.time += dt; const s = G.stage; G.player.show(G.started); if (G.started) moveHuman(dt); else orbit();
+  G.time += dt; const s = G.stage; if (G.started) moveHuman(dt); else orbit();
   for (const f of [...s.updaters]) f(dt, G.time); for (const a of G.actors) a.update(dt, G.time, G);
-  moveLobs(dt); highFives(); G.voice.update(dt); nameTags(); portraits(); G.net.tick(dt); form.tick(dt); G.ui.goal = G.goalNow[1] === G.me ? G.goalNow[2] : G.goalNow[0];
+  menu.update(dt, shown, G.vr ? xrIn.hands.map(h => h.valid) : [false, false]); moveLobs(dt); highFives(); G.voice.update(dt); nameTags(); portraits(); G.net.tick(dt); form.tick(dt); G.ui.goal = G.goalNow[1] === G.me ? G.goalNow[2] : G.goalNow[0];
   G.fx.update(dt); veil.material.opacity += (Math.max(G.veil, G.ownVeil) - veil.material.opacity) * Math.min(1, dt * 14); veil.visible = veil.material.opacity > 0.01;
-  G.ui.scores(G.actors.map(a => (G.live ? { id: a.id, name: a.name, color: a.cast.color, score: G.live[a.id], dim: a.out, v: a.ver, me: a.local, talk: a.voice > .015 } : { id: a.id, name: a.name, color: a.cast.color, golds: a.golds, bananas: a.bananas, v: a.ver, me: a.local, talk: a.voice > .015 })));
+  G.ui.scores(G.gang.map(a => (G.live ? { id: a.id, name: a.name, color: a.cast.color, score: G.live[a.id], dim: a.out, v: a.ver, me: a.local, talk: a.voice > .015 } : { id: a.id, name: a.name, color: a.cast.color, golds: a.golds, bananas: a.bananas, v: a.ver, me: a.local, talk: a.voice > .015 })));
   G.ui.update(dt, G.vr, loco.head, G.player.yaw, G.vr && xrIn.hands[0].valid ? shown[0] : null);
   G.talk.update(dt, G.time, G.vr, loco.head, G.ui.yaw, camera);
   for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i], ok = w.cond(); if (ok || G.time >= w.end) { waits.splice(i, 1); w.res(!!ok); } }
   skyU.time.value = G.time; sky.position.set(rig.position.x, 0, rig.position.z);
 };
+const MEET = new V(1.1, .04, -1.7);
 // Before play begins the camera drifts across the lobby
-function orbit() { const a = Math.sin(G.time * 0.12) * 0.35, wide = innerWidth / innerHeight > 1; rig.position.set(Math.sin(a) * 4, 5.6, 3.6); rig.rotation.y = a * 0.7 + (wide ? 0.2 : 0); camera.position.set(0, 0, 0); camera.rotation.set(wide ? -0.36 : -0.42, 0, 0); }
+function orbit() { if (G.stage.key === 'lobby') { G.player.place(MEET, Math.PI - .25); if (G.time % 7 < .02) G.player.cheer = 1.3; } const a = Math.sin(G.time * 0.12) * 0.35, wide = innerWidth / innerHeight > 1; rig.position.set(Math.sin(a) * 4, 5.6, 3.6); rig.rotation.y = a * 0.7 + (wide ? 0.2 : 0); camera.position.set(0, 0, 0); camera.rotation.set(wide ? -0.36 : -0.42, 0, 0); }
 
 /* ---------- game flow ---------- */
-const CHAT = ['Slap the drum! SLAP IT!', 'I ate the instructions.', 'Nice hat. Mine is nicer.', 'Is that lava? That is definitely lava.', 'I call the golden banana!'], some = l => l[Math.floor(Math.random() * l.length)];
 async function lobby() {
   let choose; const chosen = new Promise(r => { choose = r; }), s = buildLobby(G); s.hits.go = () => choose({ rounds: s.st.rounds }); for (const n of [3, 5, 8]) s.hits['r' + n] = () => { s.st.rounds = n; };
-  s.hits.ease = () => { G.ease = s.st.ease = { 2.4: 1.6, 1.6: 1, 1: 2.4 }[s.st.ease]; }; for (const d of MINIGAMES) s.hits['mg:' + d.key] = () => choose({ practice: d });
+  for (const d of MINIGAMES) s.hits['mg:' + d.key] = a => { if (d.many && G.gang.length < 2) G.show(d.name, 'This one needs 2 players. Invite a friend online.', 3, undefined, { to: a }); else choose({ practice: d }); };
   if (G.stage) await G.fadeOut(); G.setStage(s); G.live = null; G.timer(null); G.goal(G.started && !G.vr ? 'Slap the drum to start' : '');
-  G.actors.forEach((a, i) => { a.stopThinking(); a.cheer = 0; a.finished = false; a.team(null); G.tp(a, s.spawns[i], s.yaws[i]); });
-  G.cpus(a => { a.think = () => { a.cool = 2 + Math.random() * 5; Math.random() < 0.5 ? (a.cheer = 1.2, G.started && G.talk.left < -2 && G.say(a, some(CHAT), some(['shock', 'smug', 'happy', 'angry']), 3)) : a.hopTo(a.pos, { dur: 0.45, height: 0.45 }); }; }); G.fadeIn(); return chosen;
+  G.actors.forEach((a, i) => { a.ready(); a.cheer = 0; a.team(null); G.tp(a, s.spawns[i], s.yaws[i]); });
+  G.fadeIn(); return chosen;
 }
 async function play() { // the host's game, over and over. abandon() leaves it waiting forever, which ends it.
   for (;;) { G.actors.forEach(a => a.reset()); const c = await lobby(); G.goal(''); await G.wait(0.4); if (c.practice) await playMinigame(G, c.practice, true); else await playParty(G, c.rounds); }
 }
 function main() { G.player.look(cleanLook(myLook())); G.actors.forEach(a => { a.root.rotation.y = 0; a.root.position.set(0, 0, 0); }); G.ui.faces = []; for (const _ of G.actors) portraits(); play(); }
 function begin() { G.started = true; document.body.classList.add('playing'); G.audio.start(); if (!G.net.client) G.goal(G.vr || G.stage.key !== 'lobby' ? '' : 'Slap the drum to start'); G.teleport(...G.stage.respawn()); }
+G.menu = new Menu(G, { mute: () => mute() }); const menu = G.menu;
 function mute() { $('mute').textContent = G.audio.toggle() ? 'Sound off' : 'Sound on'; }
 $('mute').addEventListener('click', mute); $('play').addEventListener('click', () => { begin(); canvas.focus(); });
 

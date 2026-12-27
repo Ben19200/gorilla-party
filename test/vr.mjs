@@ -1,6 +1,6 @@
 // Runs the real build against Meta's emulated Quest 3 and moves only by swinging the controllers.
 import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises';
-const { chromium } = createRequire('/')('playwright'); const out = process.env.SHOTS || '/tmp', part = process.argv[2] || 'arms', port = { arms: 8124, entry: 8127, pc: 8128, fingers: 8129 }[part];
+const { chromium } = createRequire('/')('playwright'); const out = process.env.SHOTS || '/tmp', part = process.argv[2] || 'arms', port = { arms: 8124, entry: 8127, pc: 8128, fingers: 8129, menu: 8134 }[part];
 const srv = createServer(async (q, s) => { s.setHeader('content-type', 'text/html'); s.end(await readFile('dist/index.html')); }).listen(port);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1200, height: 640 } }); let bad = 0;
 p.on('pageerror', e => { bad++; console.log('PAGEERROR', e.stack); }); p.on('console', m => m.type() === 'error' && !/favicon/.test(m.text()) && console.log('CONSOLE', m.text()));
@@ -30,6 +30,13 @@ if (part === 'fingers') { // controller buttons, then bare hands
   await p.evaluate(() => { dev.primaryInputMode = 'hand'; for (const h of [dev.hands.left, dev.hands.right]) { h.position.set(h === dev.hands.left ? -.2 : .2, 1.35, -.4); h.poseId = 'default'; } }); await p.waitForTimeout(1200); const open = await curl(); await p.screenshot({ path: `${out}/vr-open.png` });
   await p.evaluate(() => { dev.hands.right.poseId = 'point'; }); await p.waitForTimeout(1200); const point = await curl(); await p.screenshot({ path: `${out}/vr-point.png` }); await p.evaluate(() => { dev.hands.right.poseId = 'pinch'; dev.hands.right.updatePinchValue?.(1); }); await p.waitForTimeout(900); const pinch = await curl();
   ok('bare hands: open hand is open', open.r[0] < .4 && open.r[1] < .4, JSON.stringify(open)); ok('bare hands: pointing curls the rest', point.r[0] < .4 && point.r[1] > .5, JSON.stringify(point)); console.log('pinch', JSON.stringify(pinch));
+}
+if (part === 'menu') { // the wrist button, then a key on the panel
+  await p.waitForTimeout(500); ok('the wrist shows a Menu button', await p.evaluate(() => gorillaParty.menu.tag.mesh.visible)); await p.screenshot({ path: `${out}/vr-wrist.png` });
+  const r = await p.evaluate(() => { const G = gorillaParty, M = G.menu, o = {}; G.manual = true; const far = [M.tag.mesh.position.clone(), M.tag.mesh.position.clone().setY(5)], L = G.player.hands[0].clone(), step = R => M.update(.02, [L, R], [true, true]); step(far[1]); step(M.tag.mesh.position.clone()); o.open = M.open; step(far[1]); o.names = M.keys().map(k => k?.[0]);
+    const V = L.constructor, poke = i => { for (const z of [.12, .06, -.02, .12]) if (M.open) step(M.mesh.localToWorld(new V((44 + (i % 2 + .5) * 468) / 1024 * .66 - .33, .25 - (.2 + (Math.floor(i / 2) + .45) * .19) * .5, z))); }; const t0 = M.keys()[6][0]; poke(6); o.turn = [t0, M.keys()[6][0]]; const s0 = G.audio.muted; poke(7); o.sound = G.audio.muted !== s0; poke(7); G.renderer.info; window.pokeKey = poke; return o; });
+  ok('poking it opens the menu', r.open, r.names.join(' | ')); ok('keys change settings', r.turn[0] !== r.turn[1] && r.sound, r.turn.join(' -> ')); await p.evaluate(() => { gorillaParty.manual = false; }); await p.waitForTimeout(700); await p.screenshot({ path: `${out}/vr-menu.png` });
+  const e = await p.evaluate(() => { const G = gorillaParty; G.manual = true; pokeKey(3); const c = G.stage.computer.g.position, at = G.player.pos; return [G.menu.open, Math.hypot(at.x - c.x, at.z - c.z)]; }); ok('Go to computer takes you there', !e[0] && e[1] < 1.3, e[1].toFixed(2)); await p.evaluate(() => { gorillaParty.manual = false; });
 }
 if (part === 'pc') { // poke the computer's keys with a hand, and throw a peel
   await p.evaluate(() => { const G = gorillaParty, c = G.stage.computer; G.manual = true; const V = G.player.pos.constructor, at = c.g.localToWorld(new V(0, .04, .95)); G.teleport(at, c.g.rotation.y); G.step(.01);
