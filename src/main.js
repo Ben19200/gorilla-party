@@ -126,7 +126,7 @@ loco.onSlap = (i, speed, c) => { G.audio.slap(speed, c?.surface); G.buzz(Math.mi
 /* ---------- input ---------- */
 const keys = new Set(), view = { pitch: -0.05, phase: 0, punch: [0, 0], next: 0 }, stick = { x: 0, y: 0, id: null }, look = { id: null };
 let session = null, refSpace = null, jumpBtn = false, snapReady = true;
-const blank = () => ({ pos: new V(), quat: new THREE.Quaternion(), valid: false, grip: false }); const xrIn = { head: new V(0, 1.6, 0), hands: [blank(), blank()] };
+const blank = () => ({ pos: new V(), quat: new THREE.Quaternion(), valid: false, grip: false, curl: [.1, .1, 0] }); const xrIn = { head: new V(0, 1.6, 0), hands: [blank(), blank()] };
 const headQ = new THREE.Quaternion(), fwd = new V(), quats = [new THREE.Quaternion(), new THREE.Quaternion()], shown = [new V(), new V()];
 
 function punch() {
@@ -167,6 +167,12 @@ const jb = $('jump'); jb.addEventListener('pointerdown', e => { e.preventDefault
 $('throw').addEventListener('pointerdown', e => { e.preventDefault(); throwFlat(); });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
+// No controllers: read real fingers. A fist grips, a pinch throws.
+function bareHand(frame, src, h) {
+  const P = n => frame.getJointPose(src.hand.get(n), refSpace)?.transform, at = n => { const t = P(n); return t && new V().copy(t.position); }, w = P('wrist'), wr = at('wrist'); if (!w) return; h.quat.copy(w.orientation);
+  const bend = f => { const a = at(f + '-finger-phalanx-proximal'), b = at(f + '-finger-tip'); return a && b ? Math.max(0, Math.min(1, (1.8 - b.distanceTo(wr) / Math.max(.01, a.distanceTo(wr))) / .85)) : 0; }, knuckle = at('middle-finger-phalanx-proximal'), thumb = at('thumb-tip');
+  h.curl[0] = bend('index'); h.curl[1] = (bend('middle') + bend('ring')) / 2; if (knuckle && thumb) h.curl[2] = Math.max(0, Math.min(1, (.95 - thumb.distanceTo(knuckle) / Math.max(.01, wr.distanceTo(knuckle))) / .55)); h.grip = h.curl[1] > .65;
+}
 function readXR(frame, dt) {
   const vp = frame.getViewerPose(refSpace); if (vp) { xrIn.head.copy(vp.transform.position); headQ.copy(vp.transform.orientation); fwd.set(0, 0, -1).applyQuaternion(headQ); if (Math.hypot(fwd.x, fwd.z) > 0.2) G.headYaw = Math.atan2(-fwd.x, -fwd.z); G.headPitch = Math.asin(Math.max(-1, Math.min(1, fwd.y))); }
   xrIn.hands.forEach(h => { h.valid = false; }); let turn = 0;
@@ -174,6 +180,8 @@ function readXR(frame, dt) {
     const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1; if (i < 0) continue; const h = xrIn.hands[i];
     const g = frame.getPose(src.gripSpace || src.targetRaySpace, refSpace), r = frame.getPose(src.targetRaySpace, refSpace); if (!g) continue;
     h.valid = true; h.pos.copy(g.transform.position); h.quat.copy((r || g).transform.orientation); const b = src.gamepad?.buttons; h.grip = !!(b?.[1]?.pressed || b?.[1]?.value > 0.6); h.trigger = !!(b?.[0]?.pressed || b?.[0]?.value > 0.6);
+    { const v = n => Math.max(b?.[n]?.value || 0, b?.[n]?.touched ? .22 : .04), c = h.curl; c[0] = v(0); c[1] = Math.max(.08, v(1)); c[2] = [2, 3, 4, 5].some(n => b?.[n]?.touched || b?.[n]?.pressed) ? .85 : .05; } // lift a finger off the controller and it straightens
+    if (src.hand && frame.getJointPose) bareHand(frame, src, h);
     [4, 5].forEach((n, j) => { const on = !!b?.[n]?.pressed, k = i * 2 + j; if (on && !h['b' + n]) emote(k); h['b' + n] = on; });
     if (i === 0) { G.leaveT = b?.[3]?.pressed ? (G.leaveT || 0) + dt : 0; if (G.leaveT > 1.5) { G.leaveT = -99; G.quit(); } }
     if (i === 1) turn = src.gamepad?.axes[2] || 0;
@@ -194,13 +202,13 @@ function moveHuman(dt) {
   G.track();
   if (G.player.pos.y < G.stage.killY && !(G.stage.fallOut && G.running && !G.player.out)) { G.audio.splash(); G.fx.burst(loco.head, 20, [0x8fdcd0, 0xffffff]); const [p, yw] = G.player.out && G.running && G.stage.perch ? [G.stage.perch, G.stage.perchYaw] : G.stage.respawn(); G.teleport(p, yw); }
   rig.position.copy(loco.pos); rig.rotation.y = loco.yaw;
-  if (G.vr) xrIn.hands.forEach((h, i) => { qYaw.setFromAxisAngle(UP, loco.yaw); quats[i].copy(qYaw).multiply(h.quat); if (h.valid) shown[i].copy(loco.hands[i].last); });
+  if (G.vr) xrIn.hands.forEach((h, i) => { qYaw.setFromAxisAngle(UP, loco.yaw); quats[i].copy(qYaw).multiply(h.quat); if (h.valid) shown[i].copy(loco.hands[i].last); h.curl.forEach((c, n) => { G.player.curls[i][n] = c; }); });
   else {
     camera.position.set(0, 0, 0); camera.rotation.set(view.pitch, 0, 0); const sp = Math.hypot(loco.vel.x, loco.vel.z); view.phase += dt * sp * 2.1; const run = Math.min(1, sp / 3) * (loco.grounded ? 1 : 0.2);
     for (const i of [0, 1]) {
       const s = i ? 1 : -1, w = Math.sin(view.phase + i * Math.PI), p = view.punch[i] = Math.max(0, view.punch[i] - dt * 4), e = Math.sin(p * Math.PI); const h = shown[i];
       h.set(s * (0.3 - e * 0.18), -0.34 + Math.max(0, w) * run * 0.16 + (loco.climbing ? 0.45 + Math.sin(G.time * 11 + i * Math.PI) * 0.2 : 0), -0.52 - Math.cos(view.phase + i * Math.PI) * run * 0.16);
-      h.lerp(new V(s * 0.08, -0.08, -1.05), e); h.applyEuler(eul.set(view.pitch * (0.55 + e * 0.45), loco.yaw, 0)).add(loco.head); quats[i].setFromEuler(eul.set(view.pitch * 0.6 + (loco.climbing ? 1 : 0), loco.yaw, 0));
+      { const c = G.player.curls[i], g = Math.max(e > .05 ? 1 : 0, loco.climbing ? .75 : 0); for (let n = 0; n < 3; n++) c[n] = Math.max(g, .1 + .14 * Math.sin(G.time * 1.7 + n + i * 2) ** 2 + run * .35 * Math.max(0, w)); } h.lerp(new V(s * 0.08, -0.08, -1.05), e); h.applyEuler(eul.set(view.pitch * (0.55 + e * 0.45), loco.yaw, 0)).add(loco.head); quats[i].setFromEuler(eul.set(view.pitch * 0.6 + (loco.climbing ? 1 : 0), loco.yaw, 0));
     }
   }
   G.player.poseHuman(loco.head, G.player.yaw, shown, quats, G); Object.assign(G.audio.listener, { x: loco.head.x, y: loco.head.y, z: loco.head.z });
@@ -260,7 +268,7 @@ let entering = false;
 async function enterVR() {
   if (entering || session) return; entering = true; let s = null;
   try {
-    s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
     // Without a floor the headset starts at height zero, which arm movement copes with fine.
     try { await s.requestReferenceSpace('local-floor'); renderer.xr.setReferenceSpaceType('local-floor'); } catch { renderer.xr.setReferenceSpaceType('local'); }
     if (document.pointerLockElement) document.exitPointerLock();
