@@ -1,0 +1,29 @@
+{
+  "type": "module",
+  "name": "gorilla-party",
+  "version": "1.0.0",
+  "description": "",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "npx --yes http-server dist -p 8080",
+    "test": "node --test test/locomotion.test.mjs",
+    "test:games": "node test/shot.mjs games",
+    "test:party": "node test/shot.mjs party",
+    "test:vr": "node test/vr.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/lilita-one": "^6.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "iwer": "^2.10.0"
+  },
+  "private": true
+}

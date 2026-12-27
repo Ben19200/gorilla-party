@@ -1,0 +1,175 @@
+import * as THREE from 'three';
+import { Stage, C, rnd, srand, bananaGeometry, litMat } from './build.js';
+import { Panel } from './ui.js';
+import { MINIGAMES, playMinigame } from './minigames.js';
+const V = THREE.Vector3, TAU = Math.PI * 2, N = 24, GOLD_COST = 20;
+// Blue, Red, Vine thief, ? lucky, Mushroom (roll again), ! chance time, King Croc
+const KINDS = 'BBRMBVB?RBBKB!RB?BMRBVB?';
+const LOOK = { B: 0x3a7bf0, R: 0xf0453a, V: 0x43b849, '?': 0xffa81f, M: 0x9a5be0, '!': 0xff6fc0, K: 0x7a1530 };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+export function button(s, x, z, color, label, hit, o = {}) {
+  s.cyl(x, 0.28, z, 0.34, 0.56, C.bark, { sides: 9, botScale: 1.2 }); s.cyl(x, 0.57, z, 0.36, 0.06, C.plank, { sides: 9, solid: false });
+  const dome = s.mesh(new THREE.SphereGeometry(0.27, 18, 9, 0, TAU, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.45 }), x, 0.6, z);
+  const p = new Panel(o.w || 0.95, 0.3, 512); p.draw([{ t: label, size: 96 }], { pad: 20 }); p.mesh.position.set(x, 1.32, z); p.mesh.rotation.y = o.yaw || 0; s.group.add(p.mesh);
+  let k = 0; s.updaters.push(dt => { k = Math.max(0, k - dt * 4); dome.scale.y = 1 - k * 0.7; });
+  s.targets.push({ pos: new V(x, 0.68, z), r: 0.32, assist: true, hit: () => { k = 1; hit(); } }); return { dome, panel: p };
+}
+
+export function buildLobby(G, onChoice) {
+  srand(5); const s = new Stage({ top: 0x1597b8, bottom: 0xffeec0, fog: 0xffeabc, killY: -0.7 });
+  s.cyl(0, -1, 0, 12, 2, C.grass, { sides: 28, botScale: 0.9 }); s.sea(-0.9, C.sea, 12); s.turf(12); s.cyl(0, 0.015, 0, 4.5, 0.03, 0xe8b872, { sides: 26 }); s.cyl(0, 0.02, 0, 4.2, 0.04, C.sand, { sides: 26 }); s.flora(4.9, 11, 460, 110, (x, z) => Math.hypot(x, z + 3.6) > 1.5); s.isles(); s.volcano(-34, -78, 40); s.wheel(17, -21, 8, -.5); s.ball(17, -3.6, -21, 6.5, C.leaf, { squash: .6, lump: .2, solid: false }); s.balloons(4, 27); s.statue(-5.6, -7.6, 10); s.statue(5.6, -7.6, 10); s.stall(-7.2, 1.2, 1.3); s.stall(7.4, -.4, -1.5, C.teal); s.bunting([-3, 4, -5.6], [-8, 4.8, 3.5], 18, .7); s.bunting([3, 4, -5.6], [7.8, 4.2, 2.4], 18, .7); for (const [x, z] of [[-2.1, -5.2], [2.1, -5.2], [-4.6, 2.9], [4.7, 3.1], [-1.4, 5], [1.6, 4.9]]) s.torch(x, z, 1.5); [[-6.4, 4.8, 2.3], [9.4, 1, 1.9], [-9.5, -1.6, 2.6], [1.8, 10.4, 2]].forEach(([x, z, k], i) => s.shroom(x, z, k, [C.coral, C.violet, C.teal, C.pink][i])); s.beams([[-9.6, -5.5, C.pink], [9.6, -6.5, C.yellow]]); for (let i = 0; i < 23; i++) { const t = i / 22, x = -2.6 + t * 5.2; for (const y of [2.12, 3.78]) s.ball(x, y, -5.4, .06, i % 2 ? C.yellow : 0xffffff, { glow: true, solid: false, detail: 0 }); }
+  // sign over the start drum
+  for (const x of [-3, 3]) s.cyl(x, 2, -5.6, 0.22, 4, C.bark, { sides: 8, grab: true }); s.cyl(0, 4, -5.6, 0.2, 7, C.barkLight, { sides: 8, rot: { z: Math.PI / 2 }, grab: true });
+  const sign = new Panel(5.2, 1.5, 1024); sign.draw([{ t: 'Gorilla Party', size: 170, color: '#ffc91f' }], { edge: '#ff5a4e' }); sign.mesh.position.set(0, 2.95, -5.5); s.group.add(sign.mesh);
+  s.cyl(0, 0.35, -3.6, 0.8, 0.7, C.coral, { sides: 18, botScale: 0.8 }); const skin = s.mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.1, 22), new THREE.MeshLambertMaterial({ color: C.yellow, emissive: C.yellow, emissiveIntensity: 0.4 }), 0, 0.72, -3.6);
+  const go = new Panel(1.9, 0.36, 512); go.draw([{ t: 'Slap to start', size: 66 }]); go.mesh.position.set(0, 1.5, -3.75); s.group.add(go.mesh); s.updaters.push((dt, t) => skin.scale.setScalar(1 + Math.max(0, Math.sin(t * 5)) * 0.04));
+  s.targets.push({ pos: new V(0, 0.8, -3.6), assist: true, test: p => Math.hypot(p.x, p.z + 3.6) < 0.92 && Math.abs(p.y - 0.77) < 0.2, hit: () => { G.audio.drum(2); onChoice({ rounds }); } });
+  let rounds = 5; const rs = [3, 5, 8].map((n, i) => { const b = button(s, -3.3 + i * 0.35, -2.2 + i * 1.25 - 0.3, C.teal, `${n} rounds`, () => { rounds = n; G.audio.bonk(); show(); }, { yaw: 1.1 }); b.n = n; return b; });
+  const show = () => rs.forEach(b => { const on = b.n === rounds, c = on ? C.teal : 0x5a6d70; b.dome.material.color.set(c); b.dome.material.emissive.set(c); b.panel.draw([{ t: `${b.n} rounds`, size: 96, color: on ? '#ffc91f' : '#fff1cf' }], { pad: 20 }); }); show();
+  const levels = [['Easy', 2.4], ['Normal', 1.6], ['Wild', 1]], nameOf = () => `Rivals: ${levels.find(l => l[1] === G.ease)[0]}`;
+  const lv = button(s, -1.15, 3.2, C.yellow, nameOf(), () => { G.ease = levels[(levels.findIndex(l => l[1] === G.ease) + 1) % 3][1]; G.audio.bonk(); lv.panel.draw([{ t: nameOf(), size: 80, color: '#ffc91f' }], { pad: 20 }); }, { yaw: Math.PI - 0.35, w: 1.3 });
+  MINIGAMES.forEach((d, i) => { const a = -0.62 + i * 0.36; button(s, Math.cos(a) * 3.9, Math.sin(a) * 3.9, C.pink, d.name, () => { G.audio.bonk(); onChoice({ practice: d }); }, { yaw: -Math.PI / 2 - a * 0.9 + 0.1, w: 1.25 }); });
+  const how = new Panel(2.9, 2.0, 1024); how.mesh.position.set(-2.9, 1.75, 4.2); how.mesh.rotation.y = Math.PI - 0.6; s.group.add(how.mesh);
+  const tips = vr => how.draw([{ t: 'How to move', size: 100, color: '#ffc91f' }, ...(vr ? ['Your legs do nothing. Push off with your hands.', 'Pull the ground back to run. Shove down hard to jump.', 'Squeeze grip to hang from wood and leaves.', 'Right stick turns. Raise your left hand for scores.'] : ['W A S D to run, mouse to look.', 'Space jumps. Hold it by a wall or tree to climb.', 'Click to slap.', 'In a headset you move with your arms instead.']).map(t => ({ t, size: 62 }))]);
+  s.updaters.push(() => tips(G.vr)); s.box(-2.9, 0.4, 4.25, 0.2, 0.8, 0.2, C.bark, { solid: false });
+  // climbing corner
+  s.tree(5.5, 6, 4.6); s.tree(-7.5, -4.5, 5.4); s.tree(8.6, -4, 4.4); s.palm(-8, 3.5, 5); s.palm(7.8, 2.4, 4.4); s.palm(-3.4, -9, 5.8); s.palm(4.2, -9.3, 5); [[3, 5.6, .5], [4, 7.4, 1], [2.4, 8.2, 1.6], [.6, 8.6, 2.2]].forEach(([x, z, y]) => s.cyl(x, y, z, .75, .3, C.plank, { sides: 9, grab: true }));
+  s.ball(-5.5, 0, 7.5, 1.4, C.rock, { lump: .2, surface: 'stone' }); s.ball(-6.9, 0, 6.6, .9, C.rockDark, { lump: .2, surface: 'stone' }); s.lights([-3, 4, -5.6], [-7.8, 4.8, 3.5], 14, 1); s.lights([3, 4, -5.6], [7.8, 4.4, 2.4], 14, 1);
+  s.spawns = [new V(0, 0.04, 0.6), new V(-1.7, 0.01, -4.4), new V(1.7, 0.01, -4.4), new V(2.2, 0.04, -2.6)]; s.yaws = [0, Math.PI - 0.3, Math.PI + 0.3, Math.PI + 0.8]; s.respawn = () => [s.spawns[0], 0]; return s.finish();
+}
+
+function buildBoard() {
+  srand(97); const s = new Stage({ top: 0x1a8fc0, bottom: 0xffeec0, fog: 0xffeabc, fogNear: 40, fogFar: 130, killY: -0.7 });
+  s.cyl(0, -1, 0, 24, 2, C.grass, { sides: 36, botScale: 0.92 }); s.sea(-0.9, C.sea, 24); s.tiles = []; s.turf(24, undefined, C.sand, 2.4);
+  for (let i = 0; i < N; i++) {
+    const a = -i / N * TAU + Math.PI / 2, r = 15 + 2.4 * Math.sin(a * 3), h = 0.4 + 0.65 * (1 + Math.sin(a * 2 + 0.6)), x = Math.cos(a) * r, z = Math.sin(a) * r, col = LOOK[KINDS[i]];
+    s.cyl(x, h / 2 - 0.1, z, 1.25, h, i % 2 ? C.rock : C.barkLight, { sides: 12, botScale: 1.18 }); s.cyl(x, h - 0.12, z, 1.42, 0.24, C.cream, { sides: 20, grab: true }); s.cyl(x, h + 0.005, z, 1.2, 0.03, col, { sides: 20, solid: false, glow: true, jitter: 0.02 }); s.cyl(x, h + 0.012, z, 0.85, 0.03, new THREE.Color(col).lerp(new THREE.Color(0xffffff), 0.25).getHex(), { sides: 20, solid: false, glow: true, jitter: 0 });
+    const y = h + 0.03, w = 0xffffff, ic = (g, dx = 0, dz = 0) => { g.translate(x + dx, y, z + dz); s._put(g, w, { glow: true, jitter: 0 }); };
+    const k = KINDS[i], bar = (l, b, rot = 0) => new THREE.BoxGeometry(l, 0.02, b).rotateY(rot);
+    if (k === 'B') { ic(bar(0.75, 0.2)); ic(bar(0.2, 0.75)); } else if (k === 'R') ic(bar(0.75, 0.2)); else if (k === 'V') { ic(bar(0.7, 0.16, 0.8), 0, 0); ic(bar(0.35, 0.16, -0.2), 0.12, -0.26); ic(bar(0.35, 0.16, 1.8), 0.3, -0.06); } else if (k === 'M') { ic(new THREE.CircleGeometry(.36, 14, 0, Math.PI).rotateX(-Math.PI / 2), 0, -.02); ic(bar(.24, .3), 0, .17); } else if (k === '!') { ic(bar(.17, .5), 0, -.14); ic(bar(.17, .17), 0, .3); } else if (k === 'K') { for (let q = 0; q < 5; q++) { const g = new THREE.CircleGeometry(.13, 3).rotateZ(Math.PI / 2 * (q % 2 ? 1 : 3)).rotateX(-Math.PI / 2); ic(g, -.36 + q * .18, q % 2 ? .07 : -.07); } ic(bar(.95, .08), 0, -.26); ic(bar(.95, .08), 0, .26); } else { ic(new THREE.TorusGeometry(0.24, 0.07, 4, 14, 4.2).rotateZ(-1.2).rotateX(-Math.PI / 2), 0, -0.14); ic(bar(0.14, 0.2), 0, 0.2); ic(bar(0.15, 0.15), 0, 0.46); }
+    s.tiles.push({ i, k, top: new V(x, h, z) });
+  }
+  for (let i = 0; i < N; i++) { // bulbs round every pad, and a stepping-stone path between them
+    const a = s.tiles[i].top, b = s.tiles[(i + 1) % N].top, yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z)); for (let k = 0; k < 10; k++) { const q = k / 10 * TAU; s.ball(a.x + Math.cos(q) * 1.43, a.y - .1, a.z + Math.sin(q) * 1.43, .075, [C.yellow, 0xffffff, LOOK[KINDS[i]]][k % 3], { glow: true, solid: false, detail: 0, jitter: 0 }); }
+    for (let k = 1; k < 7; k++) { const t = k / 7; s.cyl(a.x + (b.x - a.x) * t + (rnd() - .5) * .3, .03, a.z + (b.z - a.z) * t, .34, .07, [0xe8c890, 0xd8b078, C.cream][k % 3], { sides: 7, solid: false }); }
+    const ar = new THREE.Shape([[0, .5], [.34, 0], [.13, 0], [.13, -.4], [-.13, -.4], [-.13, 0], [-.34, 0]].map(p => new THREE.Vector2(...p))); s._put(new THREE.ShapeGeometry(ar).rotateX(-Math.PI / 2).scale(.62, 1, .62).rotateY(yaw).translate(a.x - Math.sin(yaw) * 1.02, a.y + .035, a.z - Math.cos(yaw) * 1.02), 0xffffff, { glow: true, jitter: 0 });
+  }
+  const clear = (x, z) => s.tiles.every(t => Math.hypot(t.top.x - x, t.top.z - z) > 1.7) && Math.hypot(x, z) > 4.6; s.flora(5, 22.5, 900, 220, clear);
+  s.isles(9, 74); s.volcano(-52, -72, 46); s.wheel(-34, 14, 10, 1.2); s.ball(-34, -4, 14, 8, C.leaf, { squash: .55, lump: .2, solid: false }); s.balloons(5, 34); s.motes(70, 22, 8, 0xfff0a0, .4, .045);
+  for (const [x, z, c] of [[7.5, 5.5, C.coral], [-7.5, 5.8, C.teal], [6.4, -7.2, C.pink], [-7, -6.6, C.yellow]]) s.stall(x, z, Math.atan2(x, z), c); s.statue(9.4, 0, 9); s.statue(-9.4, 0, 9);
+  [[5.2, 9.6, 2.4], [-4.8, 10, 3], [9.8, -4.6, 2.1], [-10.2, 4.4, 2.6], [1.6, -10.4, 3.2], [19.6, 9, 2.6], [-19, -10.5, 3]].forEach(([x, z, k], i) => clear(x, z) && s.shroom(x, z, k, [C.coral, C.violet, C.pink, C.teal][i % 4])); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .26; s.torch(Math.cos(a) * 19.4, Math.sin(a) * 19.4, 2); }
+  s.crowd(25.2, .55, 1.1, 3, -.9); s.crowd(25.2, 2.5, 3.05, 3, -.9, C.teal); s.crowd(25.2, 4.5, 5.05, 3, -.9, C.violet); s.beams([[0, 0, C.yellow], [3, 2, C.pink], [-3, -2, C.teal]], 9.3);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; s.ball(Math.cos(a) * 1.95, 3.4 + (i % 3) * 1.6, Math.sin(a) * 1.95, .34, [C.yellow, C.coral, C.pink, C.teal][i % 4], { glow: true, solid: false }); }
+  s.house = s.box(0, 10.3, 2.4, 2.6, 2, .3, 0xb5713d, { solid: false }); { const sg = new Panel(4.6, 1.1, 1024).draw([{ t: 'Banana Island', size: 150, color: '#ffd12e' }]); sg.mesh.position.set(0, 10.4, 4.3); s.group.add(sg.mesh); const s2 = sg.mesh.clone(); s2.position.z = -4.3; s2.rotation.y = Math.PI; s.group.add(s2); }
+  // the great party tree in the middle
+  s.cyl(0, 6, 0, 2.3, 12, C.bark, { sides: 11, topScale: 0.7, botScale: 1.35, grab: true }); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; s.box(Math.cos(a) * 3, 0.35, Math.sin(a) * 3, 2.6, 0.7, 0.7, C.bark, { rot: { y: -a, z: -0.35 }, grab: true }); }
+  s.ball(0, 14, 0, 6, C.leaf, { lump: 0.2, squash: 0.65, detail: 2, surface: 'leaf' }); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; s.ball(Math.cos(a) * 5, 12.2 + (i % 2), Math.sin(a) * 5, 3, [C.leafLight, C.leafDark, C.leaf][i % 3], { lump: 0.25, squash: 0.7, surface: 'leaf' }); }
+  for (let i = 0; i < 13; i++) { const a = i * 0.62, y = 0.9 + i * 0.62; s.cyl(Math.cos(a) * 3.1, y, Math.sin(a) * 3.1, 0.8, 0.22, C.plank, { sides: 9, grab: true }); }
+  s.cyl(0, 9.1, 0, 4.2, 0.3, C.plank, { sides: 16, grab: true }); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; s.cyl(Math.cos(a) * 4, 9.6, Math.sin(a) * 4, 0.07, 0.8, C.bark, { sides: 6, solid: false }); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, t = s.tiles[i * 4].top; s.lights([Math.cos(a) * 3.6, 10, Math.sin(a) * 3.6], [t.x * 1.3, 5.2, t.z * 1.3], 16, 1.4); s.palm(t.x * 1.3, t.z * 1.3, 5.2, 0.08); }
+  for (let i = 0; i < 14; i++) { const a = rnd() * TAU, r = 6.5 + rnd() * 4; s.ball(Math.cos(a) * r, 0.1, Math.sin(a) * r, 0.5 + rnd() * 0.5, [C.leafDark, C.leaf, C.rock][i % 3], { lump: 0.25, squash: 0.8 }); } for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.35; s.tree(Math.cos(a) * 21, Math.sin(a) * 21, 4 + rnd() * 1.6); }
+  return s.finish();
+}
+
+export async function playParty(G, rounds) {
+  G.actors.forEach(a => a.reset());
+  const s = buildBoard(); s.keep = true; const T = s.tiles, at = (a, i = a.tile) => { const b = a.id / 4 * TAU + 0.6; return T[i].top.clone().add(new V(Math.cos(b) * 0.62, 0, Math.sin(b) * 0.62)); };
+  const yawTo = (p, q) => Math.atan2(-(q.x - p.x), -(q.z - p.z)), dirOf = i => yawTo(T[i].top, T[(i + 1) % N].top);
+  // the golden banana
+  const gold = new THREE.Group(); s.group.add(gold); const gb = new THREE.Mesh(bananaGeometry(4.2, 0xffd12e), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffa800, emissiveIntensity: 0.45 })); gold.add(gb);
+  const beamMat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }); const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 16, 16, 1, true), beamMat(0xffd84a)); beam.position.y = 6.6; gold.add(beam);
+  let goldTile = 0; const moveGold = () => { const lead = Math.max(...G.actors.map(a => a.tile)); let n; do n = (lead + 7 + Math.floor(Math.random() * 10)) % N; while (n === goldTile); goldTile = n; gold.position.copy(T[n].top).setY(T[n].top.y + 1.7); }; moveGold();
+  s.updaters.push((dt, t) => { gb.rotation.y = t * 1.5; gb.position.y = Math.sin(t * 2) * 0.12; });
+  // "go here next" marker
+  const mark = new THREE.Group(); s.group.add(mark); const ring = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.09, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff })); const mb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 3, 20, 1, true), beamMat(0xffffff)); mb.position.y = 1.5; mark.add(ring, mb); mark.visible = false; s.updaters.push((dt, t) => { ring.position.y = 0.15 + Math.abs(Math.sin(t * 4)) * 0.25; });
+  // the roll block
+  const face = new Panel(1, 1, 256), blk = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial({ map: face.tex })); s.group.add(blk); blk.visible = false; let shown = 0, spin = false, tick = 0, faces = [1];
+    s.updaters.push((dt, t) => { if (!blk.visible) return; if (spin && (tick -= dt) < 0) { tick = 0.07; shown = (shown + 1) % faces.length; label(faces[shown]); } blk.rotation.y = blk.userData.yaw + (spin ? Math.sin(t * 2) * 0.25 : 0); });
+  const toBoard = async () => { await G.fadeOut(); G.live = null; G.setStage(s); G.actors.forEach(a => { a.stopThinking(); a.cheer = 0; a.team(null); a.human ? G.teleport(at(a), dirOf(a.tile)) : a.place(at(a), dirOf(a.tile)); }); G.fadeIn(); };
+  s.respawn = () => [at(G.player), dirOf(G.player.tile)];
+  await toBoard(); G.say(G.actors[2], 'Welcome to Banana Island! Try not to cry.', 'happy', 4.2); G.ui.say('Banana Island', `Golden bananas cost ${GOLD_COST}. Most golden bananas wins.`, 4.5); await G.wait(4.6);
+
+  let mult = 1; const tell = (a, title, sub) => a.human ? G.ui.say(title, sub, 2.4) : G.ui.say(`${a.name}: ${title}`, sub, 1.7);
+  const croc = s.croc(0, 0, 0, 0); let croaking = 0; s.updaters.push(dt => { croaking -= dt; });
+  const pay = (a, n) => { const d = Math.max(-a.bananas, n); a.bananas += d; G.fx.burst(a.pos.clone().setY(a.pos.y + 1), 10, d >= 0 ? [C.yellow] : [0xf0453a]); if (d >= 0) G.audio.banana(); else G.audio.bad(); return Math.abs(d); };
+  const checkGold = async a => { if (a.tile !== goldTile) return;
+    if (a.bananas >= GOLD_COST) { a.bananas -= GOLD_COST; a.golds++; G.audio.fanfare(); G.buzz(a.human ? 1 : 0, 300); a.cheer = 2.5; G.fx.burst(gold.position, 60, [C.yellow, C.cream, C.coral]); G.ui.say(a.human ? 'Golden banana!' : `${a.name} got a golden banana!`, 'It moves somewhere new', 2.6); await G.wait(2.6); moveGold(); }
+    else { tell(a, 'Not enough', `${GOLD_COST - a.bananas} more bananas for the golden one`); await G.wait(1.5); } };
+  const land = async a => { const k = T[a.tile].k, others = G.actors.filter(o => o !== a);
+    a.pad = 'BM!'.includes(k) ? 'B' : k === 'R' || k === 'K' ? 'R' : Math.random() < 0.5 ? 'B' : 'R'; if (k === '?') a.lucky++; if (k === 'M') { G.audio.fanfare(); tell(a, 'Zoom shroom!', 'Roll again'); G.say(a, pick(['Another go? Yes please!', 'I feel ZOOMY!']), 'happy'); await G.wait(1.5); return true; }
+    if (k === '!') { await chance(a); return; } if (k === 'K') { await king(a); return; }
+    react(a, k); if (k === 'B') tell(a, `+${pay(a, 3 * mult)} bananas`, 'Blue pad'); else if (k === 'R') tell(a, `-${pay(a, -3 * mult)} bananas`, 'Red pad');
+    else if (k === 'V') { const v = pick(others.filter(o => o.bananas > 0)) || others[0], n = Math.min(v.bananas, 4 + Math.floor(Math.random() * 4)); v.bananas -= n; a.bananas += n; G.audio.bonk(); tell(a, 'Vine heist!', `Swiped ${n} from ${v.human ? 'you' : v.name}`); }
+    else { const r = Math.random(); if (r < 0.35) tell(a, `Jackpot +${pay(a, 8)}`, 'Lucky pad'); else if (r < 0.6) { let n = 0; for (const o of others) { const g = Math.min(2, o.bananas); o.bananas -= g; n += g; } tell(a, `Birthday! +${pay(a, n)}`, 'Everyone chips in 2'); } else if (r < 0.8) { moveGold(); G.audio.bonk(); tell(a, 'The golden banana moved!', 'Lucky pad'); } else { const n = Math.floor(a.bananas / 3); if (n) { a.bananas -= n; others.sort((p, q) => p.bananas - q.bananas)[0].bananas += n; G.audio.bad(); tell(a, `Generous! -${n}`, 'Last place gets a gift'); } else tell(a, `Jackpot +${pay(a, 8)}`, 'Lucky pad'); } }
+    await G.wait(a.human ? 2.2 : 1.5); };
+
+  const react = (a, k) => G.say(a, pick(k === 'B' ? ['Bananas! In my pocket! I have no pocket!', 'Cha-ching!', 'Ooh ooh, snacks.'] : k === 'R' ? ['My beautiful bananas!', 'WHO put that there?!', 'Nooo, not the ripe ones!'] : k === 'V' ? ['Yoink! Mine now.', 'Finders keepers!'] : ['What does this one do?', 'Feeling lucky!']), k === 'B' ? 'happy' : k === 'R' ? pick(['sad', 'angry']) : k === 'V' ? 'smug' : 'shock');
+  // Three blocks decide who gives, what, and who gets
+  const chance = async a => {
+    G.audio.fanfare(); G.ui.say('Chance time!', a.human ? 'Slap three blocks' : `${a.name} decides everyone's fate`, 2.2, '#ff8fd0'); G.say(a, 'This is going to ruin somebody!', 'shock'); await G.wait(2.2); const who = G.actors.map(o => o.name), gifts = ['10 bananas', '20 bananas', 'All bananas', 'Golden banana', 'Swap bananas'];
+    const from = G.actors[await smack(a, who)]; G.ui.say(from.name, 'gives...', 1.1); G.say(from, 'Why me?!', 'shock', 1.2); await G.wait(1); const gift = await smack(a, gifts); G.ui.say(gifts[gift], `from ${from.name}, to...`, 1.1); await G.wait(1); const rest = G.actors.filter(o => o !== from), to = rest[await smack(a, rest.map(o => o.name))];
+    const had = from.golds > 0; if (gift === 3) { if (from.golds) { from.golds--; to.golds++; } } else if (gift === 4) [from.bananas, to.bananas] = [to.bananas, from.bananas]; else { const n = Math.min(from.bananas, [10, 20, 999][gift]); from.bananas -= n; to.bananas += n; }
+    G.audio.boom(); G.fx.burst(to.pos.clone().setY(to.pos.y + 1), 50, [C.yellow, C.pink, C.cream]); G.ui.say(gift === 4 ? `${from.name} and ${to.name} swap!` : `${from.name} pays ${to.name}!`, gift === 3 && !had ? gifts[gift] + ' (but there was none)' : gifts[gift], 3, '#ff8fd0'); G.say(to.human ? from : to, to.human ? 'I will remember this.' : 'BEST. DAY. EVER!', to.human ? 'angry' : 'happy', 2.8); await G.wait(3); };
+  const king = async a => {
+    const p = T[a.tile].top, out = new V(p.x, 0, p.z).normalize(); croc.position.copy(p).addScaledVector(out, 3.6); croc.rotation.y = Math.atan2(out.x, out.z); croc.visible = true; G.audio.bad(); G.audio.boom(); G.buzz(a.human ? 1 : 0, 300); G.ui.say('King Croc!', 'He wants a word', 2, '#7dff6a'); G.say(a, 'I can explain!', 'shock', 2.2);
+    const y1 = p.y - .1; let k = 0; const rise = dt => { k = Math.min(1, k + dt * 1.6); croc.position.y = y1 - 5 * (1 - k) ** 2; }; s.updaters.push(rise); croc.userData.jaw = 5; await G.wait(2);
+    const r = Math.random(); if (r < .5) { const n = pay(a, -Math.min(a.bananas, 10)); G.ui.say(n ? `The king eats ${n} bananas` : 'You have nothing? Here, 5.', a.name, 2.6, '#7dff6a'); if (!n) pay(a, 5); } else if (r < .8) { const sum = G.actors.reduce((q, o) => q + o.bananas, 0), e = Math.floor(sum / 4); G.actors.forEach(o => { o.bananas = e; }); G.ui.say('Banana revolution!', `Everybody now has ${e}`, 2.8, '#7dff6a'); } else { const o = pick(G.actors); pay(o, 10); G.ui.say('The king is in a good mood', `10 bananas for ${o.name}`, 2.6, '#7dff6a'); }
+    G.audio.boom(); await G.wait(2.8); s.updaters.splice(s.updaters.indexOf(rise), 1); G.audio.splash(); G.fx.burst(croc.position, 30, [0x8fdcd0, 0xffffff]); croc.visible = false; };
+  const label = t => face.draw([{ t, size: String(t).length > 2 ? 62 : 190, color: '#ffffff' }], { pad: 34, solid: '#ff9a1f' });
+
+  const smack = async (a, opts) => {
+    const yaw = a.human ? G.loco.yaw : dirOf(a.tile), p = a.human ? G.loco.head.clone() : a.pos.clone().setY(a.pos.y + 0.55);
+    blk.position.set(p.x - Math.sin(yaw) * 0.8, p.y + (a.human ? 0.2 : 1), p.z - Math.cos(yaw) * 0.8); if (!a.human) blk.position.set(p.x, p.y + 1.15, p.z); blk.userData.yaw = yaw; faces = opts; shown = 0; label(opts[0]); blk.visible = spin = true;
+    let hit = false; const tg = { pos: blk.position, r: 0.36, assist: true, hit: () => { hit = true; } };
+    if (a.human) { s.targets.push(tg); await G.until(() => { if (a.pos.distanceTo(blk.position) > 3.5) { const h = G.loco.head, y = G.loco.yaw; blk.position.set(h.x - Math.sin(y) * 0.8, h.y + 0.2, h.z - Math.cos(y) * 0.8); blk.userData.yaw = y; } return hit; }, 25); s.targets.splice(s.targets.indexOf(tg), 1); }
+    else { await G.wait(0.45); a.hopTo(a.pos, { dur: 0.4, height: 0.4 }); await G.wait(0.2); }
+    spin = false; const n = Math.floor(Math.random() * opts.length); label(opts[n]); G.audio.bonk(); if (a.human) G.buzz(0.8, 80); G.fx.burst(blk.position, 12, [C.yellow, C.coral]); await G.wait(0.7); blk.visible = false; return n; };
+
+  const roll = async a => 1 + await smack(a, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+  const takeTurn = async (a, again) => {
+    if (a.human && (Math.hypot(a.pos.x - T[a.tile].top.x, a.pos.z - T[a.tile].top.z) > 2 || Math.abs(a.pos.y - T[a.tile].top.y) > 1.5)) { await G.fadeOut(); G.teleport(at(a), dirOf(a.tile)); G.fadeIn(); }
+    G.ui.say(a.human ? 'Your turn' : `${a.name}'s turn`, a.human ? 'Slap the block' : '', a.human ? 1.6 : 0.9); G.goal(a.human ? 'Slap the block' : `${a.name} is rolling`);
+    if (!a.human) G.say(a, pick(['Watch and learn.', 'Big number, big number...', 'Mama needs a new banana!', 'Stand back, professional gorilla.', 'I was born for this block.']), pick(['happy', 'smug', 'strain'])); let n = await roll(a); if (!a.human) G.say(a, n > 7 ? `${n}! WOOOO!` : n < 4 ? `${n}?! Rigged!` : `${n}. That will do.`, n > 7 ? 'shock' : n < 4 ? 'angry' : 'happy', 1.8); else if (n < 4) G.say(G.actors[1 + n % 3], `Only ${n}? Haha!`, 'smug', 1.8); if (a.human) G.ui.say(String(n), 'Get to the shining pads', 1.4);
+    while (n > 0) {
+      const next = (a.tile + 1) % N, top = T[next].top; G.goal(a.human ? `${n} ${n > 1 ? 'pads' : 'pad'} to go` : `${a.name} has ${n} to go`);
+      if (a.human) {
+        mark.position.copy(top); mark.visible = true;
+        const on = p => Math.hypot(p.x - top.x, p.z - top.z) < 1.35;
+        const ok = await G.until(() => (on(a.pos) && a.pos.y > top.y - 0.25 && a.pos.y < top.y + 1.1) || a.hands.some(h => on(h) && Math.abs(h.y - top.y) < 0.22), 30);
+        if (!ok) { await G.fadeOut(); a.tile = next; G.teleport(at(a), dirOf(next)); G.fadeIn(); G.ui.say('A little help', 'Moved you to the next pad', 1.5); }
+        G.audio.tick(n === 1); G.buzz(0.5, 40);
+      } else { a.hopTo(at(a, next)); await G.until(() => !a.busy); await G.wait(0.06); }
+      a.tile = next; n--; mark.visible = false; await checkGold(a);
+    }
+    G.goal(''); if (await land(a) && !again) await takeTurn(a, true);
+  };
+
+  // Highest roll goes first
+  G.ui.say('Who goes first?', 'Slap the block. High roll leads.', 2.4); await G.wait(2.2); const first = []; for (const a of G.actors) { G.goal(a.human ? 'Slap the block' : `${a.name} is rolling`); const n = await roll(a); first.push([n + Math.random() * .5, a]); G.ui.say(`${a.name}: ${n}`, '', .9); }
+  const order = first.sort((p, q) => q[0] - p[0]).map(p => p[1]); G.goal(''); G.ui.say(order[0].human ? 'You go first' : `${order[0].name} goes first`, order.map((a, i) => `${i + 1}. ${a.name}`).join('   '), 2.6); G.say(order[0].human ? order[3] : order[0], order[0].human ? 'Beginner luck!' : 'Naturally.', order[0].human ? 'angry' : 'smug'); await G.wait(2.6);
+  const late = rounds >= 5 ? rounds - 1 : rounds; let bag = [];
+  for (let r = 1; r <= rounds; r++) {
+    mult = r >= late ? 2 : 1; G.audio.fanfare(); G.ui.say(r === rounds ? 'Final round!' : `Round ${r} of ${rounds}`, mult > 1 ? 'Blue and red pads count double' : '', 2.2); await G.wait(2.3);
+    { const lead = [...G.actors].sort((p, q) => q.golds - p.golds || q.bananas - p.bananas)[0]; if (r > 1) G.say(lead.human ? pick(G.actors.slice(1)) : lead, lead.human ? 'Everyone get You!' : 'First place smells like bananas.', lead.human ? 'angry' : 'smug'); }
+    for (const a of order) await takeTurn(a);
+    // pad colours pick the teams
+    let blue = G.actors.filter(a => a.pad === 'B'), red = G.actors.filter(a => a.pad !== 'B'), teams = null; if (blue.length && red.length) teams = blue.length <= red.length ? [blue, red] : [red, blue];
+    G.ui.say(teams ? (teams[0].length === 1 ? '1 vs 3 minigame!' : '2 vs 2 minigame!') : 'Free for all!', teams ? teams.map(t => t.map(a => a.name).join(' + ')).join('\nagainst\n') : 'Every gorilla for themselves', 3); G.audio.fanfare(); await G.wait(3);
+    if (!bag.length) bag = [...MINIGAMES].sort(() => Math.random() - 0.5);
+    { const def = bag.pop(); for (let i = 0; i < 14; i++) { G.ui.say(MINIGAMES[i % MINIGAMES.length].name, 'Picking a minigame', 1, ['#ffd12e', '#ff8fd0', '#6affe0'][i % 3]); G.audio.tick(); await G.wait(.07 + i * .014); } G.ui.say(def.name, 'Here we go!', 1.6); G.audio.fanfare(); await G.wait(1.3); await playMinigame(G, def, false, teams); } if (r < rounds) await toBoard();
+  }
+  await finale(G); s.dispose();
+}
+
+async function finale(G) {
+  srand(3); const s = new Stage({ top: 0x2b1a5a, bottom: 0xff9a6a, fog: 0xd97a7a, sun: 0xffd0a0, stars: 1, cloud: 0xffa0a0, killY: -0.7 }); s.cyl(0, -1, 0, 10, 2, C.grass, { sides: 24, botScale: 0.9 }); s.sea(-0.9, 0x3a5fa8, 10); s.turf(10); s.flora(4.4, 9.4, 260, 90); s.isles(7, 60, [0x5a4a8a, 0x3a3060]); s.crowd(11.6, .2, 2.95, 4, -.9); s.crowd(11.6, 3.35, 6.1, 4, -.9, C.yellow); s.beams([[-5, -5, C.pink], [5, -5, C.yellow], [-5, 5, C.teal], [5, 5, C.violet]]); s.statue(0, 0, 13); s.balloons(4, 24); s.bunting([-7.5, 4.6, -4], [7.5, 4.6, 4], 26, .6); s.bunting([7.5, 4.6, -4], [-7.5, 4.6, 4], 26, .6);
+  const before = G.actors.map(a => a.golds), bonus = [['Minigame champion', 'wins'], ['Banana hoarder', 'peak'], ['Lucky explorer', 'lucky']].map(([t, k]) => { const m = Math.max(...G.actors.map(a => a[k])); return [t, m > 0 ? G.actors.filter(a => a[k] === m) : []]; }).filter(b => b[1].length); bonus.forEach(b => b[1].forEach(a => a.golds++));
+  const order = [...G.actors].sort((a, b) => b.golds - a.golds || b.bananas - a.bananas), hts = [1.6, 1.15, 0.75, 0.4];
+  order.forEach((a, i) => { const ang = [-Math.PI / 2, -Math.PI / 2 - 0.75, -Math.PI / 2 + 0.75, Math.PI / 2][i], x = Math.cos(ang) * 3.2, z = Math.sin(ang) * 3.2; s.cyl(x, hts[i] / 2, z, 1, hts[i], [C.yellow, 0xd9dfe6, 0xd08a4e, C.rock][i], { sides: 18 }); s.spawns[a.id] = new V(x, hts[i], z); s.yaws[a.id] = Math.atan2(x, z); });
+  for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; s.palm(Math.cos(a) * 8, Math.sin(a) * 8, 4.6 + rnd()); } s.lights([-7, 4.6, -4], [7, 4.6, -4]); s.lights([-7, 4.6, 4], [7, 4.6, 4]); s.respawn = () => [s.spawns[0], s.yaws[0]]; s.finish();
+  await G.fadeOut(); G.setStage(s); G.actors.forEach(a => { a.golds = before[a.id]; a.stopThinking(); a.team(null); a.human ? G.teleport(s.spawns[0], s.yaws[0]) : a.place(s.spawns[a.id], s.yaws[a.id]); }); G.fadeIn(); await G.wait(1);
+  for (const [title, champs] of bonus) { G.ui.say(title, '...', 1.4); for (let i = 0; i < 8; i++) { G.audio.tick(); await G.wait(.15); } G.ui.say(title, `${champs.map(a => a.name).join(' and ')}: +1 golden banana`, 3); champs.forEach(a => { a.golds++; a.cheer = 3; a.face.set('shock', 2.5, 1.5); }); G.audio.fanfare(); await G.wait(3.1); }
+  G.audio.boom(); G.ui.say(order[0].human ? 'You win the party!' : `${order[0].name} wins the party!`, order.map((a, i) => `${i + 1}. ${a.name} ${a.golds} golden, ${a.bananas} bananas`).join('\n'), 11); order[0].cheer = 12; order.slice(1).forEach(a => a.face.set('sad', 12)); G.say(order[0].human ? order[1] : order[0], order[0].human ? 'I demand a recount!' : 'I would like to thank my bananas!', order[0].human ? 'angry' : 'happy', 6); let n = 0; s.updaters.push(dt => { if ((n -= dt) < 0) { n = 0.35; G.fx.burst(new V((Math.random() - 0.5) * 6, 4.5, (Math.random() - 0.5) * 6), 16, [C.yellow, C.coral, C.teal, C.pink, C.cream]); } }); G.audio.fanfare(); await G.wait(12); G.actors.forEach(a => { a.cheer = 0; });
+}
