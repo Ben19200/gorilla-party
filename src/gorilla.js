@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { litMat, toon, inkBody, bananaGeometry } from './build.js';
+import { litMat, inkBody } from './build.js';
 import { Arm, FaceArt, NECK, SHOULDER, furMat, headGeometry, torsoGeometry } from './ape.js';
+import { Hat } from './hat.js';
 const V = THREE.Vector3, UP = new V(0, 1, 0), v1 = new V(), v4 = new V();
 
 // Coats: fur, highlight, optional back
@@ -15,21 +15,7 @@ export const FURS = [
 export const CAPS = [0xf2432f, 0xff8a1f, 0xffcf24, 0x8ad43a, 0x3fae3c, 0x18b8a6, 0x35c4f0, 0x2f78f0, 0x6a4ae0, 0xa64ae0, 0xf06bb0, 0xffffff, 0x9aa4b0, 0x3a3440, 0x8a5a34, 0xc8f060];
 export const CAST = [{ name: 'Coco', color: CAPS[0], coat: 0 }, { name: 'Bongo', color: CAPS[7], coat: 1 }, { name: 'Mabel', color: CAPS[10], coat: 2 }, { name: 'Tank', color: CAPS[4], coat: 3 }];
 
-/* The head, torso and arms come from ape.js; faces and caps are made here. */
-function smooth(geo, color) { // solid colour, soft normals
-  const g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute('uv'); const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
-}
-function cap() { const color = 0xffffff; // soft flat cap with a stiff peak and a banana badge
-  const g = [], dark = new THREE.Color(color).multiplyScalar(.72).getHex();
-  const crown = new THREE.SphereGeometry(1, 26, 14, 0, Math.PI * 2, 0, Math.PI * .62), a = crown.attributes.position;
-  for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), puff = 1 + .05 * Math.cos(Math.atan2(z, x) * 8) * Math.max(0, .8 - y); a.setXYZ(i, x * .15 * puff, y * .1 + (z < 0 ? -z * .028 : 0), z * .172 * puff - .008); }
-  crown.computeVertexNormals(); g.push(smooth(crown, color)); g.push(smooth(new THREE.CylinderGeometry(.137, .131, .062, 26, 1, true).scale(1, 1, 1.12).translate(0, -.036, 0), dark));
-  const peak = new THREE.SphereGeometry(1, 22, 10, Math.PI, Math.PI, 0, Math.PI), b = peak.attributes.position; // front half only
-  for (let i = 0; i < b.count; i++) { const x = b.getX(i), y = b.getY(i), z = -Math.abs(b.getZ(i)); b.setXYZ(i, x * .132, y * .011 - .058 - x * x * .03 + z * .022, z * .125 - .1); }
-  peak.computeVertexNormals(); const p2 = smooth(peak, dark); g.push(p2); { const c = p2.clone(), P = c.attributes.position, Nn = c.attributes.normal; for (let i = 0; i < P.count; i += 3) { const s = [0, 2, 1].map(k => [P.getX(i + k), P.getY(i + k), P.getZ(i + k)]); s.forEach((v, k) => { P.setXYZ(i + k, ...v); Nn.setXYZ(i + k, 0, 1, 0); }); } g.push(c); }
-  return mergeGeometries(g).rotateX(-.06);
-}
-const badge = () => { const ban = bananaGeometry(.24, 0xffb800); ban.rotateX(-.32).translate(0, .028, -.206); return mergeGeometries([smooth(new THREE.CylinderGeometry(.046, .046, .012, 20).rotateX(Math.PI / 2 - .32).translate(0, .034, -.184), 0xffffff), ban]).rotateX(-.06); };
+/* The head, torso and arms come from ape.js; the cap from hat.js; expressions are worked out here. */
 const HAT = [0, .335, .005]; // where the cap sits, measured from the neck
 
 // How far each feature goes. Restraint is for other species.
@@ -41,7 +27,7 @@ class Face {
   constructor(cast, parent) {
     this.cast = cast; const mk = (geo, to, line, mat = litMat) => { const m = new THREE.Mesh(geo, mat); m.userData.shared = true; to.add(m); if (line) { const q = new THREE.Mesh(geo, inkBody); q.userData.shared = q.userData.ink = true; m.add(q); } return m; };
     this.art = new FaceArt(); this.body = mk(torsoGeometry(cast), parent, true, furMat); this.head = new THREE.Group(); this.head.position.set(...NECK); parent.add(this.head); mk(headGeometry(cast), this.head, true, [furMat, this.art.mat]);
-    this.hat = mk(cap(), this.head, true, toon({ vertexColors: true, color: cast.color })); mk(badge(), this.hat); this.lookUp = 0; this.p = [...MOODS.calm]; this.v = this.p.map(() => 0); this.mood = 'calm'; this.left = 0; this.talk = 0; this.blink = 2; this.wait = 0;
+    this.hat = new Hat(cast.color); this.head.add(this.hat); this.lookUp = 0; this.p = [...MOODS.calm]; this.v = this.p.map(() => 0); this.mood = 'calm'; this.left = 0; this.talk = 0; this.blink = 2; this.wait = 0;
   }
   set(mood, dur = 1.5, talk = 0) { this.mood = mood; this.left = dur; this.talk = talk; }
   update(dt, t) {
@@ -70,10 +56,10 @@ export class Actor {
   look({ name, color, coat }) {
     this.name = name; const fresh = !this.cast || this.cast.coat !== coat; this.cast = { ...FURS[coat], name, color, coat };
     if (fresh) {
-      if (this.face) { this.root.clear(); this.face.body.geometry.dispose(); for (const a of this.arms) a.dispose(this.scene); this.face.head.traverse(o => o.geometry?.dispose()); this.face.art.dispose(); }
+      if (this.face) { this.root.clear(); this.face.body.geometry.dispose(); for (const a of this.arms) a.dispose(this.scene); this.face.head.children[0].geometry.dispose(); this.face.hat.dispose(); this.face.art.dispose(); }
       this.arms = [-1, 1].map(s => new Arm(this.cast, s, this.scene)); this.face = new Face(this.cast, this.root); if (inkBody.userData.off) this.root.parent.traverse(o => { if (o.userData.ink) o.visible = false; });
     }
-    this.face.hat.material.color.set(color); this.stale = true; this.root.visible = !this.local;
+    this.face.hat.dye(color); this.stale = true; this.root.visible = !this.local;
   }
   role(human, local) { this.human = human; this.local = local; this.net = null; this.face.lookUp = 0; this.root.visible = !local; }
   reset() { this.bananas = 10; this.peak = 10; this.lucky = 0; this.pad = 'B'; this.golds = 0; this.wins = 0; this.tile = 0; }

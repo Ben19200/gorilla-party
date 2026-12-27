@@ -36,6 +36,7 @@ A cel-shaded VR party game for up to four gorillas, online or against the comput
 - `src/net.js` rooms, host and guests; `src/voice.js` voice chat; `src/computer.js` the island computer; `src/form.js` the same on a screen; `src/settings.js` what is remembered
 - `src/gorilla.js` characters (`CAST`) and expressions (`MOODS`)
 - `tools/font.py` draws the pixel font, `src/art/pixel.woff2`
+- `src/hat.js` the cap
 - `src/music.js` one original tune per place, written as numbers
 - `src/menu.js` the wrist menu in a headset
 - `src/ape.js` the rigged ape: fur, face picture, arms and fingers. `src/model.js` is made from the FBX by `tools/model.mjs`; the two pictures are in `src/art`
