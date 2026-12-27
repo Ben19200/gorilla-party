@@ -45,3 +45,8 @@ A cel-shaded VR party game for up to four gorillas, online or against the comput
 
 ## Tests
 `node test/offline.mjs` checks the installed copy opens without internet. `npm test` (movement and music), `npm run test:games`, `npm run test:party`, `npm run test:vr` (emulated Quest 3), `npm run test:online` (several browsers playing each other through a local PeerJS server). All but the first need Playwright.
+
+## Headset app
+
+`src/app/GorillaParty.apk` is the installable Meta Quest version, offered on `install.html`. It opens the live site, so it only needs rebuilding when its name, icon or permissions change.
+`node tools/headset.mjs <folder>` writes the Android project (needs `npm i --no-save @meta-quest/bubblewrap-core@1.24.1`, JDK 17 or later and the Android SDK). Then run `./gradlew assembleRelease` there and sign the result with the original key, which is not in this repository. An app signed with a different key cannot update an installed one.

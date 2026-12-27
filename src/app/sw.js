@@ -4,7 +4,7 @@ const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(STORE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return; // online play talks to other addresses and is never stored
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || /\.(apk|html)$/.test(u.pathname)) return; // online play talks to other addresses and is never stored
   const page = e.request.mode === 'navigate', key = page ? './' : e.request;
   e.respondWith((async () => {
     const store = await caches.open(STORE), saved = await store.match(key);
