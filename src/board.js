@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Stage, toon, C, rnd, srand, bananaGeometry, litMat } from './build.js';
 import { Panel } from './ui.js';
 import { Computer } from './computer.js';
+import { river, HALF } from './village.js';
 import { MINIGAMES, playMinigame, buildGame } from './minigames.js';
 const V = THREE.Vector3, TAU = Math.PI * 2, N = 24, GOLD_COST = 20;
 // Blue, Red, Vine thief, ? lucky, Mushroom (roll again), ! chance time, King Croc
@@ -19,11 +20,16 @@ export function button(s, x, z, color, label, id, o = {}) {
 }
 
 export function buildLobby(G) {
-  srand(5); const s = new Stage({ top: 0x1597b8, bottom: 0xffeec0, fog: 0xffeabc, killY: -0.7 });
-  s.cyl(0, -1, 0, 12, 2, C.grass, { sides: 28, botScale: 0.9 }); s.sea(-0.9, C.sea, 12); s.turf(12); s.cyl(0, 0.015, 0, 4.5, 0.03, 0xe8b872, { sides: 26 }); s.cyl(0, 0.02, 0, 4.2, 0.04, C.sand, { sides: 26 }); s.flora(4.9, 11, 460, 110, (x, z) => Math.hypot(x, z + 3.6) > 1.5); s.isles(); s.volcano(-34, -78, 40); s.wheel(17, -21, 8, -.5); s.ball(17, -3.6, -21, 6.5, C.leaf, { squash: .6, lump: .2, solid: false }); s.balloons(4, 27); s.statue(-5.6, -7.6, 10); s.statue(5.6, -7.6, 10); s.stall(-7.2, 1.2, 1.3); s.stall(7.4, -.4, -1.5, C.teal); s.bunting([-3, 4, -5.6], [-8, 4.8, 3.5], 18, .7); s.bunting([3, 4, -5.6], [7.8, 4.2, 2.4], 18, .7); for (const [x, z] of [[-2.1, -5.2], [2.1, -5.2], [-5.2, 3.4], [5.2, 3.6], [-0.6, 5.2], [1.6, 4.9]]) s.torch(x, z, 1.5); [[-6.4, 4.8, 2.3], [9.4, 1, 1.9], [-9.5, -1.6, 2.6], [1.8, 10.4, 2]].forEach(([x, z, k], i) => s.shroom(x, z, k, [C.coral, C.violet, C.teal, C.pink][i])); s.beams([[-9.6, -5.5, C.pink], [9.6, -6.5, C.yellow]]); for (let i = 0; i < 23; i++) { const t = i / 22, x = -2.6 + t * 5.2; for (const y of [2.12, 3.78]) s.ball(x, y, -5.4, .06, i % 2 ? C.yellow : 0xffffff, { glow: true, solid: false, detail: 0 }); }
-  // sign over the start drum
-  for (const x of [-3, 3]) s.cyl(x, 2, -5.6, 0.22, 4, C.bark, { sides: 8, grab: true }); s.cyl(0, 4, -5.6, 0.2, 7, C.barkLight, { sides: 8, rot: { z: Math.PI / 2 }, grab: true });
-  const sign = new Panel(5.2, 1.5, 1024); sign.draw([{ t: 'Gorilla Party', size: 170, color: '#ffc91f' }], { edge: '#ff5a4e' }); sign.mesh.position.set(0, 2.95, -5.5); s.group.add(sign.mesh);
+  srand(5); const s = new Stage({ top: 0x2f8fe0, bottom: 0xd8f4ff, fog: 0xc4ecd0, fogNear: 40, fogFar: 120, killY: -3 }), BR = -3.4, over = river(BR) - 3;
+  s.valley([[0, -1, BR, -5], [BR, -5, BR, over], [BR, over, 1.5, over - .6], [BR, over, -7.2, -9.8], [4, -1.5, 9, -3.6], [-4, .5, -8, -.6], [1.5, over - .6, 8.2, -12.4]]); s.woods(); s.bridge(BR); s.hill(1.5, -14.3); s.raft(4.2);
+  s.cyl(0, 0.015, 0, 4.5, 0.03, 0xe8b872, { sides: 26 }); s.cyl(0, 0.02, 0, 4.2, 0.04, C.sand, { sides: 26 });
+  const free = (x, z) => Math.abs(z - river(x)) > HALF + .3 && Math.hypot(x - 1.5, z + 14.3) > 4.8; s.flora(4.9, 17, 420, 130, free);
+  s.shellHut(-8.6, -2.2, 1.15); s.gadgetShop(-8, -12, .55); s.stiltHouse(8.4, -15.2, -.5); s.crookedHouse(10, -4.6, -1.05); s.balloons(3, 34);
+  for (const [x, z, k] of [[-13.5, -4.5, 1.2], [-12.5, 2, 1.1], [-14.5, -10, 1.3], [-3.6, -15.8, 1.2], [5.4, -12.6, .9], [13.6, -8.6, 1.2], [14, -1, 1.25], [12.2, 5, 1.1], [-10.4, 7.6, 1.25], [-4.5, 11.5, 1.2], [11, 11, 1.3], [-12.6, -15, 1.1]]) if (free(x, z)) s.puff(x, z, k);
+  [[-6.4, 4.8, 2.3], [9.4, .6, 1.9], [-5.6, -10.6, 1.4], [5.9, -11, 1.6], [1.8, 10.4, 2], [-11.2, -6, 1.3]].forEach(([x, z, k], i) => s.shroom(x, z, k, [C.coral, C.violet, C.teal, C.pink][i % 4])); for (const [x, z] of [[-2.1, -5.2], [2.1, -5.2], [-5.2, 3.4], [5.2, 3.6], [-0.6, 5.2], [1.6, 4.9]]) s.torch(x, z, 1.5);
+  // the gate to the bridge
+  for (const x of [-1.35, 1.35]) s.cyl(BR + x, 1.35, -5.55, 0.14, 2.7, C.bark, { sides: 8, grab: true }); s.cyl(BR, 2.72, -5.55, 0.13, 3.2, C.barkLight, { sides: 8, rot: { z: Math.PI / 2 }, grab: true });
+  const sign = new Panel(2.7, .82, 1024); sign.draw([{ t: 'Gorilla Party', size: 170, color: '#ffc91f' }], { edge: '#ff5a4e' }); sign.mesh.position.set(BR, 2.2, -5.45); s.group.add(sign.mesh);
   s.cyl(0, 0.35, -3.6, 0.8, 0.7, C.coral, { sides: 18, botScale: 0.8 }); const skin = s.mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.1, 22), toon({ color: C.yellow, emissive: C.yellow, emissiveIntensity: 0.4 }), 0, 0.72, -3.6);
   const go = new Panel(1.9, 0.36, 512); go.draw([{ t: 'Slap to start', size: 66 }]); go.mesh.position.set(0, 1.5, -3.75); s.group.add(go.mesh); s.updaters.push((dt, t) => skin.scale.setScalar(1 + Math.max(0, Math.sin(t * 5)) * 0.04));
   s.key = 'lobby'; s.throws = true; s.st = { rounds: 5, ease: G.ease }; s.targets.push({ id: 'go', pos: new V(0, 0.8, -3.6), assist: true, test: p => Math.hypot(p.x, p.z + 3.6) < 0.92 && Math.abs(p.y - 0.77) < 0.2, fx: () => G.audio.drum(2) });
@@ -36,8 +42,8 @@ export function buildLobby(G) {
   const tips = vr => how.draw([{ t: 'How to move', size: 100, color: '#ffc91f' }, ...(vr ? ['Your legs do nothing. Push off with your hands.', 'Pull the ground back to run. Shove down hard to jump.', 'Squeeze grip to hang from wood and leaves.', 'Hold trigger to grab a peel, let go to throw it.', 'A B X Y make faces. Left hand up shows scores.'] : ['W A S D to run, mouse to look.', 'Space jumps. Hold it by a wall or tree to climb.', 'Click to slap. Q throws a peel. 1 to 4 make faces.', 'The computer on your left has online play and settings.']).map(t => ({ t, size: 62 }))]);
   s.updaters.push(() => tips(G.vr)); s.box(1.2, 0.4, 4.96, 0.2, 0.8, 0.2, C.bark, { solid: false });
   // climbing corner
-  s.tree(5.5, 6, 4.6); s.tree(-7.5, -4.5, 5.4); s.tree(8.6, -4, 4.4); s.palm(-8, 3.5, 5); s.palm(7.8, 2.4, 4.4); s.palm(-3.4, -9, 5.8); s.palm(4.2, -9.3, 5); [[3, 5.6, .5], [4, 7.4, 1], [2.4, 8.2, 1.6], [.6, 8.6, 2.2]].forEach(([x, z, y]) => s.cyl(x, y, z, .75, .3, C.plank, { sides: 9, grab: true }));
-  s.ball(-5.5, 0, 7.5, 1.4, C.rock, { lump: .2, surface: 'stone' }); s.ball(-6.9, 0, 6.6, .9, C.rockDark, { lump: .2, surface: 'stone' }); s.lights([-3, 4, -5.6], [-7.8, 4.8, 3.5], 14, 1); s.lights([3, 4, -5.6], [7.8, 4.4, 2.4], 14, 1);
+  s.tree(6.4, 7.4, 4.6); s.tree(-7.5, 7.5, 5); [[8.6, 6.6, .5], [9, 8.6, 1.05], [7.4, 10, 1.6], [5, 10.2, 2.2]].forEach(([x, z, y]) => s.cyl(x, y, z, .75, .3, C.plank, { sides: 9, grab: true }));
+  s.ball(-9.8, 0, 3.6, 1.2, C.rock, { lump: .2, surface: 'stone', grab: true }); s.ball(-1.5, -.1, -10.6, .8, C.rockDark, { lump: .2, surface: 'stone', grab: true }); s.lights([BR + 1.35, 2.7, -5.5], [9.6, 3.6, -5.6], 18, .7); s.lights([BR - 1.35, 2.7, -5.5], [-9.1, 3.3, .2], 12, .6);
   s.spawns = [new V(0, 0.04, 0.6), new V(-1.7, 0.01, -4.4), new V(1.7, 0.01, -4.4), new V(2.2, 0.04, -2.6)]; s.yaws = [0, Math.PI - 0.3, Math.PI + 0.3, Math.PI + 0.8]; s.respawn = () => [s.spawns[G.me], s.yaws[G.me]]; return s.finish();
 }
 

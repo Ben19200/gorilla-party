@@ -33,6 +33,7 @@ A cel-shaded VR party game for up to four gorillas, online or against the comput
 - `src/minigames.js` the seven minigames; add another to `MINIGAMES`
 - `src/net.js` rooms, host and guests; `src/voice.js` voice chat; `src/computer.js` the island computer; `src/form.js` the same on a screen; `src/settings.js` what is remembered
 - `src/gorilla.js` characters (`CAST`) and expressions (`MOODS`)
+- `src/village.js` the lobby's river, bridge, hill and houses
 - `src/decor.js` sky, sea, scenery; `src/ui.js` signs and the face cam
 
 ## Tests

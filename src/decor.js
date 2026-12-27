@@ -39,7 +39,7 @@ Stage.prototype.sea = function (y = -0.9, color = C.sea, shore = 0) {
       }` })); m.position.y = y; this.group.add(m); this.updaters.push((dt, t) => { u.time.value = t; }); return m;
 };
 
-const P = Stage.prototype, val = (x, z) => { const s = sin(x * 1.3 + sin(z * .9) * 1.4) * cos(z * 1.1 - x * .4); return s * .5 + .5; };
+const P = Stage.prototype; export const val = (x, z) => { const s = sin(x * 1.3 + sin(z * .9) * 1.4) * cos(z * 1.1 - x * .4); return s * .5 + .5; };
 // Painted ground: blended patches with a sandy rim
 P.turf = function (r, cols = [C.grass, 0x8cc63f, 0x4f9a3a], rim = C.sand, rimW = 1.8, y = 0.006) {
   const pos = [], col = [], R = 22, S = 64, c = cols.map(k => new THREE.Color(k)), e = new THREE.Color(rim), o = new THREE.Color();

@@ -223,7 +223,7 @@ G.step = dt => {
   skyU.time.value = G.time; sky.position.set(rig.position.x, 0, rig.position.z);
 };
 // Before play begins the camera drifts across the lobby
-function orbit() { const a = Math.sin(G.time * 0.12) * 0.35, wide = innerWidth / innerHeight > 1; rig.position.set(Math.sin(a) * 5.4 + (wide ? -1 : 0), 1.35, 1.6 + Math.cos(a) * 1.2); rig.rotation.y = a * 0.9 + (wide ? 0.24 : 0); camera.position.set(0, 0, 0); camera.rotation.set(wide ? 0.05 : -0.12, 0, 0); }
+function orbit() { const a = Math.sin(G.time * 0.12) * 0.35, wide = innerWidth / innerHeight > 1; rig.position.set(Math.sin(a) * 4, 5.6, 3.6); rig.rotation.y = a * 0.7 + (wide ? 0.2 : 0); camera.position.set(0, 0, 0); camera.rotation.set(wide ? -0.36 : -0.42, 0, 0); }
 
 /* ---------- game flow ---------- */
 const CHAT = ['Slap the drum! SLAP IT!', 'I ate the instructions.', 'Nice hat. Mine is nicer.', 'Is that lava? That is definitely lava.', 'I call the golden banana!'], some = l => l[Math.floor(Math.random() * l.length)];
