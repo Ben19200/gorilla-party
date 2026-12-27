@@ -1,0 +1,7 @@
+/addons/
+/android/
+/.godot/
+/raw/
+!/raw/.gdignore
+*.apk
+*.idsig

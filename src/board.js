@@ -44,6 +44,7 @@ export function buildLobby(G) {
   // the gate to the bridge
   for (const x of [-1.35, 1.35]) s.cyl(BR + x, 1.35, -5.55, 0.14, 2.7, C.bark, { sides: 8, grab: true }); s.cyl(BR, 2.72, -5.55, 0.13, 3.2, C.barkLight, { sides: 8, rot: { z: Math.PI / 2 }, grab: true });
   const sign = new Panel(2.7, .82, 1024); sign.draw([{ t: 'Gorilla Party', size: 170, color: '#ffc91f' }], { edge: '#ff5a4e' }); sign.mesh.position.set(BR, 2.2, -5.45); s.group.add(sign.mesh);
+  if (!G.bare) { // the headset app takes the scenery alone and adds its own buttons
   const start = cap(s, 0, -3.6, .66, .5, 0xe8121c);
   const go = new Panel(1.9, 0.36, 512); go.draw([{ t: 'Slap to start', size: 66 }]); go.mesh.position.set(0, 1.5, -3.75); s.group.add(go.mesh);
   s.key = 'lobby'; s.throws = true; s.st = { rounds: 5 }; s.targets.push({ id: 'go', pos: new V(0, 0.8, -3.6), assist: true, test: p => Math.hypot(p.x, p.z + 3.6) < 0.92 && Math.abs(p.y - 0.77) < 0.2, fx: () => { start.push(); G.audio.drum(2); } });
@@ -55,6 +56,7 @@ export function buildLobby(G) {
   const how = new Panel(2.9, 2.0, 1024); how.mesh.position.set(1.2, 1.75, 4.9); how.mesh.rotation.y = Math.PI + 0.24; s.group.add(how.mesh);
   const tips = vr => how.draw([{ t: 'How to move', size: 100, color: '#ffc91f' }, ...(vr ? ['Your legs do nothing. Push off with your hands.', 'Pull the ground back to run. Shove down hard to jump.', 'Squeeze grip to hang from wood and leaves.', 'Hold trigger to grab a peel, let go to throw it.', 'A B X Y make faces. Poke Menu on your left wrist.'] : ['W A S D to run, mouse to look.', 'Space jumps. Hold it by a wall or tree to climb.', 'Click to slap. Q throws a peel. 1 to 4 make faces.', 'The computer on your left has online play and settings.']).map(t => ({ t, size: 62 }))]);
   s.updaters.push(() => tips(G.vr)); s.box(1.2, 0.4, 4.96, 0.2, 0.8, 0.2, C.bark, { solid: false });
+  }
   // climbing corner
   s.tree(6.4, 7.4, 4.6); s.tree(-7.5, 7.5, 5); [[8.6, 6.6, .5], [9, 8.6, 1.05], [7.4, 10, 1.6], [5, 10.2, 2.2]].forEach(([x, z, y]) => s.cyl(x, y, z, .75, .3, C.plank, { sides: 9, grab: true }));
   s.ball(-9.8, 0, 3.6, 1.2, C.rock, { lump: .2, surface: 'stone', grab: true }); s.ball(-1.5, -.1, -10.6, .8, C.rockDark, { lump: .2, surface: 'stone', grab: true }); s.lights([BR + 1.35, 2.7, -5.5], [9.6, 3.6, -5.6], 18, .7); s.lights([BR - 1.35, 2.7, -5.5], [-9.1, 3.3, .2], 12, .6);
