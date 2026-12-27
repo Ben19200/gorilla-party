@@ -148,25 +148,44 @@ function begin() { G.started = true; document.body.classList.add('playing'); G.a
 function mute() { $('mute').textContent = G.audio.toggle() ? 'Sound off' : 'Sound on'; }
 $('mute').addEventListener('click', mute); $('play').addEventListener('click', () => { begin(); canvas.focus(); });
 
-const vrBtn = $('vr'), note = $('vrnote');
-(async () => {
+/* ---------- getting into VR ---------- */
+const vrBtn = $('vr'), hudVr = $('hudvr'), playBtn = $('play'), note = $('vrnote'), HOME = 'https://ben19200.github.io/gorilla-party/';
+const headset = /OculusBrowser|Quest|Pico|Wolvic|\bVR\b/i.test(navigator.userAgent); let framed = false; try { framed = self !== top; } catch { framed = true; }
+const tell = (text, link) => { note.textContent = text; if (link) { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.replace('https://', ''); note.append(' ', a); } };
+async function checkVR() {
   let ok = false; try { ok = !!(await navigator.xr?.isSessionSupported('immersive-vr')); } catch { /* blocked inside a frame */ }
-  if (ok) { vrBtn.hidden = false; $('play').classList.add('second'); note.textContent = 'Clear some space around you. You will swing your arms a lot.'; } else note.textContent = 'To play in VR, open this page in your headset’s browser.';
-})();
-vrBtn.addEventListener('click', async () => {
+  vrBtn.hidden = hudVr.hidden = !ok; playBtn.hidden = ok && headset; playBtn.classList.toggle('second', ok || headset);
+  if (ok) tell(headset ? 'Press Enter VR, then allow it if the browser asks. You move by swinging your arms.' : 'Clear some space around you. You will swing your arms a lot.');
+  else if (framed) tell('VR is blocked inside this page. For VR, open this in your headset’s browser:', HOME);
+  else if (headset) tell('This browser is not offering VR. Open this page in the headset’s own browser, and check VR is allowed for this site.');
+  else tell('To play in VR, open this page in your headset’s browser.');
+}
+checkVR(); navigator.xr?.addEventListener?.('devicechange', checkVR);
+
+let entering = false;
+async function enterVR() {
+  if (entering || session) return; entering = true; let s = null;
   try {
-    session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); await renderer.xr.setSession(session); refSpace = renderer.xr.getReferenceSpace(); G.vr = true; loco.resetHands(); loco.headLocal.set(0, 1.6, 0);
-    if (!G.started) begin(); else G.teleport(G.player.pos.clone(), G.player.yaw); G.settle = 4; // re-place once the first real head pose arrives
-    session.addEventListener('end', () => { const p = G.player.pos.clone(), y = G.player.yaw; session = null; G.vr = false; loco.headLocal.set(0, 0, 0); loco.vel.set(0, 0, 0); G.teleport(p, y); resize(); });
-  } catch (e) { note.textContent = `The headset refused to start VR: ${e.message}`; }
-});
+    s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    // Without a floor the headset starts at height zero, which arm movement copes with fine.
+    try { await s.requestReferenceSpace('local-floor'); renderer.xr.setReferenceSpaceType('local-floor'); } catch { renderer.xr.setReferenceSpaceType('local'); }
+    if (document.pointerLockElement) document.exitPointerLock();
+    await renderer.xr.setSession(s); session = s; refSpace = renderer.xr.getReferenceSpace(); G.vr = true; Object.assign(stick, { id: null, x: 0, y: 0 }); keys.clear(); jumpBtn = false; loco.resetHands(); loco.headLocal.set(0, 1.6, 0);
+    if (!G.started) begin(); else { G.audio.start(); G.teleport(G.player.pos.clone(), G.player.yaw); } G.settle = 4; // re-place once the first real head pose arrives
+    if (G.ui.goal === 'Slap the drum to start') G.goal('');
+    s.addEventListener('end', () => { const p = G.player.pos.clone(), y = G.player.yaw; session = null; G.vr = false; loco.headLocal.set(0, 0, 0); loco.vel.set(0, 0, 0); G.teleport(p, y); resize(); });
+  } catch (e) {
+    s?.end?.().catch(() => {}); const why = `VR did not start: ${e.message || e.name}.`; tell(`${why} Press Enter VR to try again.`); playBtn.hidden = false; if (G.started) G.ui.say('VR did not start', e.message || e.name, 5);
+  } finally { entering = false; }
+}
+vrBtn.addEventListener('click', enterVR); hudVr.addEventListener('click', enterVR);
 
 function resize() { if (renderer.xr.isPresenting) return; const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w > h ? 74 : 88; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 let last = 0; G.manual = false;
 renderer.setAnimationLoop((t, frame) => {
   const dt = Math.min(1 / 20, Math.max(0.001, (t - last) / 1000)); last = t; if (G.manual) return;
-  if (G.vr && frame) { refSpace = renderer.xr.getReferenceSpace(); if (refSpace) readXR(frame); if (G.settle && --G.settle === 0) { loco.headLocal.copy(xrIn.head); G.teleport(G.player.pos.clone().setY(G.stage.spawns[0]?.y ?? G.player.pos.y), G.player.yaw); } }
+  if (G.vr && frame) { refSpace = renderer.xr.getReferenceSpace(); if (refSpace) readXR(frame); if (G.settle && --G.settle === 0) { loco.headLocal.copy(xrIn.head); G.teleport(G.player.pos.clone(), G.player.yaw); } }
   G.step(dt); renderer.render(scene, camera);
 });
 document.fonts.load('40px "Lilita One"').catch(() => {}).finally(main);
