@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Stage, toon, C, rnd, srand, bananaGeometry, litMat } from './build.js';
+import { Panel } from './ui.js';
 const V = THREE.Vector3, TAU = Math.PI * 2;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -262,31 +263,110 @@ const peel = {
   },
 };
 
-export const MINIGAMES = [frenzy, lava, coconut, drums, crumble, sumo, peel];
+/* ---------------------------------------------------------------- */
+// Out of a game that counts how long you lasted: everyone caught at the same moment ties
+const caught = (G, score, a, n, title, verb) => { if (a.finished) return; score[a.id] = n; a.finished = true; G.snd('splash'); G.buzzTo(a, 1, 200); G.duo(a, [title, 'You are out', 2, '#ff7a4a'], [`${a.name} ${verb}`, '', 1.2]); G.mood(a, 'shock', 3); sitOut(G, a); };
+const PETALS = [['Red', 0xf0453a], ['Blue', 0x2f78f0], ['Yellow', 0xffcf24], ['Green', 0x3fae3c], ['Pink', 0xff8fd0], ['White', 0xffffff], ['Purple', 0x7a3fd8]];
+const color = {
+  key: 'color', par: 8, unit: 'rounds', pen: .9, name: 'Petal Panic', how: 'Get to the colour that is called. The rest sink.',
+  build(G) {
+    srand(71); const s = new Stage({ top: 0x5a8ff0, bottom: 0xffd8ec, fog: 0xf4c8e4, cloud: 0xfff0fa, fogNear: 28, fogFar: 95, killY: -2.4 }); s.sea(-1.7, 0x3f9fd8); s.isles(9, 58); s.balloons(6, 28); s.motes(70, 13, 8, 0xffe0f4, .5, .05);
+    for (const [r, y, a, c] of [[11, -1.6, .2, undefined], [11, -1.6, 1.8, C.pink], [11, -1.6, 3.4, C.teal], [11, -1.6, 5, C.yellow]]) s.crowd(r, a, a + 1.05, 3, y, c); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + .1, r = 7.6 + (i % 2); s.cyl(Math.cos(a) * r, -1.62, Math.sin(a) * r, .8 + rnd() * .5, .08, C.leaf, { sides: 12, solid: false }); if (i % 2) s.ball(Math.cos(a) * r, -1.4, Math.sin(a) * r, .32, C.pink, { squash: .7, solid: false }); }
+    s.pads = PETALS.map(([name, c], i) => { const a = i / 6 * TAU, r = i === 6 ? 0 : 3.2, x = Math.cos(a) * r, z = Math.sin(a) * r, g = new THREE.Group(), col = s.cyl(x, -.2, z, 1.25, .4, c, { sides: 20, grab: true, surface: 'leaf' }); s.lit.pop(); s.ink.pop(); g.position.set(x, 0, z); s.group.add(g);
+      const add = (geo, m, y) => { const q = new THREE.Mesh(geo, m); q.position.y = y; g.add(q); return q; }, geo = new THREE.CylinderGeometry(1.27, 1.05, .4, 20), rim = new THREE.CylinderGeometry(1.33, 1.1, .47, 20); add(geo, toon({ color: c }), -.2); add(rim, new THREE.MeshBasicMaterial({ color: 0x24102e, side: THREE.BackSide }), -.2); add(new THREE.CylinderGeometry(.16, .3, 1.7, 8), toon({ color: 0x4d9a35 }), -1.2); for (let k = 0; k < 7; k++) { const b = k / 7 * TAU, p = add(new THREE.SphereGeometry(.42, 8, 6).scale(1, .22, .7), toon({ color: c }), -.33); p.position.x = Math.cos(b) * 1.22; p.position.z = Math.sin(b) * 1.22; p.rotation.y = -b; }
+      const tag = new Panel(1.3, .42, 256).draw([{ t: name, size: 74 }], { bg: null, pad: 10 }); tag.mesh.rotation.x = -Math.PI / 2; tag.mesh.rotation.z = r ? -a - Math.PI / 2 + Math.PI : 0; tag.mesh.position.y = .012; g.add(tag.mesh); return { x, z, g, col, y: 0 }; });
+    s.st.call = -1; s.st.sink = 0; const orb = s.mesh(new THREE.IcosahedronGeometry(.55, 2), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 3.5, 0);
+    s.updaters.push((dt, t) => { const { call, sink } = s.st; orb.visible = call >= 0; if (call >= 0) { orb.material.color.set(PETALS[call][1]); orb.position.y = 3.5 + Math.sin(t * 5) * .12; orb.scale.setScalar(1 + Math.abs(Math.sin(t * 7)) * .15); }
+      s.pads.forEach((p, i) => { const down = sink && i !== call; p.y += ((down ? -2.6 : 0) - p.y) * Math.min(1, dt * (down ? 4 : 6)); p.g.position.y = p.y + Math.sin(t * 1.5 + i) * .015; p.g.rotation.z = call >= 0 && !sink && i !== call ? Math.sin(t * 30 + i) * .012 : 0; p.col.enabled = !down && p.y > -.12; }); });
+    for (const i of [0, 2, 3, 5]) { const p = s.pads[i]; s.spawns.push(new V(p.x, 0, p.z)); s.yaws.push(Math.atan2(p.x, p.z)); } perch(s, 0, 3.4, 9.4); s.shoves = s.fallOut = true; return s.finish();
+  },
+  async run(G, s) {
+    const score = [0, 0, 0, 0], live = G.live = [0, 0, 0, 0], solo = G.gang.length < 2, left = () => G.gang.filter(a => !a.finished); let n = 0; G.goal('Wait for the colour');
+    s.updaters.push(() => { if (G.running) for (const a of G.gang) if (!a.finished && a.pos.y < s.killY + .4) caught(G, score, a, n, 'Splash!', 'fell'); }); const on = () => left().length > (solo ? 0 : 1);
+    while (on() && n < 15) {
+      const time = Math.max(1.5, 4.4 - n * .24); let c; do c = Math.floor(Math.random() * 7); while (c === s.st.call0); s.st.call0 = c; s.st.call = c; const [name, hex] = PETALS[c]; G.show(name + '!', '', time, '#' + hex.toString(16).padStart(6, '0')); G.goal(name); G.snd('tick', true); await G.wait(time);
+      s.st.sink = 1; G.snd('boom'); await G.wait(1.9); if (on()) { n++; for (const a of left()) live[a.id] = n; } s.st.sink = 0; s.st.call = -1; G.goal('Wait for the colour'); await G.until(() => !on(), .9);
+    }
+    left().forEach(a => { score[a.id] = n + (solo ? 0 : 1); a.cheer = 4; }); return score;
+  },
+};
+
+/* ---------------------------------------------------------------- */
+// The burning vine turns about an axle along x. st.ang is 0 when it sweeps the floor.
+const rope = {
+  key: 'rope', par: 12, unit: 'jumps', pen: .75, name: 'Fire Vine', how: 'Jump the burning vine together. It speeds up.',
+  build() {
+    srand(83); const s = new Stage({ top: 0x120a3a, bottom: 0xc8407a, fog: 0x6a2a6a, sun: 0xffc0a0, stars: 1, cloud: 0x8a3a8a, fogNear: 24, fogFar: 90, killY: -.9 }); s.sea(-1.1, 0x3a2f8c, 10); s.isles(7, 56, [0x4a2f6a, 0x2a1a4a]); s.volcano(-34, -58, 40); s.motes(80, 11, 8, 0xffa63a, 1.2, .05);
+    s.cyl(0, -.6, 0, 10, 1.2, 0x6b4a8a, { sides: 24, botScale: .85 }); s.turf(10, [0x5a4a8a, 0x7a5a9a, 0x4a3a7a], 0xff8a4a, .6); s.flora(6.5, 9.6, 130, 40); s.box(0, .01, 0, 8.4, .04, 2.2, 0xd89a4a, { solid: false }); for (let i = 0; i < 12; i++) s.box(-3.85 + i * .7, .035, 0, .62, .03, 2, i % 2 ? 0xe8b060 : 0xc8843a, { solid: false });
+    for (const k of [-1, 1]) { s.cyl(k * 5, 1.2, 0, .3, 2.4, C.bark, { sides: 9 }); s.ball(k * 5, 2.5, 0, .42, C.coral, { solid: false }); s.torch(k * 5.9, 1.6, 1.8); s.torch(k * 5.9, -1.6, 1.8); s.statue(k * 7.8, -3.4, 6); } s.crowd(11.4, 3.6, 5.85, 4, -.9, C.violet); s.crowd(11.4, .5, 1.35, 3, -.9, C.coral); s.crowd(11.4, 1.8, 2.7, 3, -.9, C.yellow); s.beams([[-8, -6, C.coral], [8, -6, C.pink]]);
+    const N = 34, core = new THREE.InstancedMesh(new THREE.SphereGeometry(.09, 7, 5), new THREE.MeshBasicMaterial({ color: 0x5a2a12 }), N), fire = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.15, 0), new THREE.MeshBasicMaterial({ color: 0xffa62a, transparent: true, opacity: .85 }), N), M = new THREE.Matrix4(), c = new THREE.Color(); for (const m of [core, fire]) { m.frustumCulled = false; s.group.add(m); }
+    const glow = s.mesh(new THREE.PlaneGeometry(8.2, .5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0, depthWrite: false }), 0, .07, 0);
+    s.st.ang = Math.PI; s.st.spd = 0; let ang = Math.PI; s.updaters.push((dt, t) => {
+      ang += s.st.spd * dt; let e = (s.st.ang - ang) % TAU; if (e > Math.PI) e -= TAU; if (e < -Math.PI) e += TAU; const was = Math.cos(ang); ang += e * Math.min(1, dt * 6);
+      for (let i = 0; i < N; i++) { const u = i / (N - 1) * 2 - 1, r = 2.1 * (1 - Math.abs(u) ** 5), k = .7 + Math.random() * .7; const y = 2.2 - Math.cos(ang) * r, z = Math.sin(ang) * r; core.setMatrixAt(i, M.makeTranslation(u * 4.9, y, z)); fire.setMatrixAt(i, M.makeScale(k, k * 1.4, k).setPosition(u * 4.9, y + .04, z)); fire.setColorAt(i, c.setHSL(.04 + Math.random() * .09, 1, .55)); } core.instanceMatrix.needsUpdate = fire.instanceMatrix.needsUpdate = fire.instanceColor.needsUpdate = true;
+      glow.material.opacity = Math.max(0, was) ** 3 * .75 * (s.st.spd ? 1 : 0); });
+    for (let i = 0; i < 4; i++) { s.spawns.push(new V([-.9, .9, -2.7, 2.7][i], 0.05, 0)); s.yaws.push(0); } perch(s, 0, 2.6, 7.4); return s.finish();
+  },
+  async run(G, s) {
+    const score = [0, 0, 0, 0], live = G.live = [0, 0, 0, 0], solo = G.gang.length < 2, left = () => G.gang.filter(a => !a.finished), up = [0, 0, 0, 0]; let n = 0, ang = Math.PI * .5 - TAU, judge = -1; G.goal('Jump as it reaches your feet'); G.gang.forEach(a => G.setPen(a, s.spawns[a.id], .75));
+    s.st.spd = 2.3; s.updaters.push(dt => { if (!G.running) return; for (const a of G.gang) if (a.pos.y > .17) up[a.id] = G.time;
+      const was = ang; ang += s.st.spd * dt; s.st.ang = ((ang % TAU) + TAU) % TAU; if (Math.floor(was / TAU) !== Math.floor(ang / TAU)) { judge = .14; G.snd('drum', 0); }
+      if (judge > 0 && (judge -= dt) <= 0) { const hit = left().filter(a => G.time - up[a.id] > .3), all = left(); for (const a of hit) { G.burst(a.pos.clone().setY(a.pos.y + .4), 20, [0xff6a1a, 0xffc23a]); G.setPen(a, null); caught(G, score, a, n, 'Singed!', 'got singed'); } if (hit.length < all.length) { n++; for (const a of left()) live[a.id] = n; if (n % 5 === 0) G.show(`${n} jumps!`, 'Faster!', 1); } s.st.spd = Math.min(5.8, 2.3 + n * .11); } });
+    await G.until(() => left().length <= (solo ? 0 : 1) || n >= 40, 140); s.st.spd = 0; G.gang.forEach(a => G.setPen(a, null)); left().forEach(a => { score[a.id] = n + (solo ? 0 : 1); a.cheer = 4; }); return score;
+  },
+};
+
+/* ---------------------------------------------------------------- */
+const tug = {
+  key: 'tug', many: true, pen: .4, name: 'Vine Tug', how: 'Pull the other side into the pit!\nHeadset: grip the vine and pull it to you, hand over hand. Screen: click fast.',
+  sides(G, s, teams) { // where everyone stands, front of the line first
+    teams ||= [G.gang.filter((_, i) => i % 2 === 0), G.gang.filter((_, i) => i % 2)]; teams.forEach((t, k) => t.forEach((a, i) => { s.spawns[a.id] = new V((k ? 1 : -1) * (2.9 + i * 1.15), 0, .5); s.yaws[a.id] = k ? Math.PI / 2 : -Math.PI / 2; })); return teams;
+  },
+  build(G) {
+    srand(97); const s = new Stage({ top: 0x1f86b8, bottom: 0xe8f6b8, fog: 0xb8dc9a, fogNear: 26, fogFar: 90, killY: -3 }); s.sea(-3.6, 0x2a9a8a); s.isles(7, 54); s.motes(60, 12, 8, 0xfff3a0, .4, .045); s.balloons(3, 24);
+    for (const k of [-1, 1]) { s.box(k * 5.1, -2, 0, 7.4, 4, 5, C.barkLight); s.box(k * 5.1, -.06, 0, 7.5, .16, 5.1, k > 0 ? 0x6ab0ff : 0xff8a7a, { solid: false }); s.box(k * 1.5, .012, 0, .16, .04, 5, 0xffffff, { solid: false }); for (let i = 0; i < 4; i++) s.box(k * (2.9 + i * 1.15), .02, 0, .1, .03, 3.4, C.cream, { solid: false }); for (const z of [-2.2, 2.2]) s.torch(k * 1.9, z, 1.4); s.tree(k * 10.5, -4.5, 5); s.tree(k * 10, 5, 5.6); s.falls(k * 15, 1, -11, 5, 20, k * -.5); }
+    s.crowd(10.5, 3.75, 5.67, 4, -.9, C.teal); s.crowd(12.5, .75, 1.3, 3, -.9, C.yellow); s.crowd(12.5, 1.85, 2.4, 3, -.9, C.pink); s.bunting([-8, 4.4, -4], [8, 4.4, -4], 26, .8);
+    const vine = new THREE.Group(); s.group.add(vine); const put = (g, c, x = 0) => { const m = new THREE.Mesh(g, toon({ color: c })); m.position.x = x; vine.add(m); return m; }; put(new THREE.CylinderGeometry(.055, .055, 17, 8).rotateZ(Math.PI / 2), 0x4d8a2f); const edge = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, 17, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x24102e, side: THREE.BackSide })); vine.add(edge); for (let i = -13; i < 14; i++) if (i) { const l = put(new THREE.SphereGeometry(.12, 6, 4).scale(1.3, .3, .7), i % 2 ? 0x74c04a : 0x3f8a30, i * .6); l.position.y = i % 2 ? .07 : -.07; l.rotation.z = i; } put(new THREE.BoxGeometry(.1, .7, .5).translate(0, -.12, 0), C.coral); vine.position.y = .36;
+    s.st.x = 0; let seen = 0; const at = new V(), pull = { id: 'pull', pos: at, assist: true, test: () => false, fx: () => {} }, grab = [null, null], gone = [0, 0]; s.targets.push(pull);
+    s.updaters.push((dt, t) => { seen += (s.st.x - seen) * Math.min(1, dt * 9); vine.position.x = seen; vine.position.y = .36 + (G.running ? Math.sin(t * 21) * .012 : 0); const p = G.player, dir = p.pos.x < 0 ? -1 : 1; at.set(p.pos.x - dir * .8, .48, p.pos.z * .3);
+      if (!G.vr || !G.running || p.out) return; for (const i of [0, 1]) { const h = p.hands[i], hold = p.curls[i][1] > .55 && Math.hypot(h.y - .36, h.z) < .34; if (!hold) { grab[i] = null; continue; } if (grab[i] === null) { grab[i] = h.x; gone[i] = 0; G.buzz(.3, 25, i); } const d = (h.x - grab[i]) * dir; grab[i] = h.x; gone[i] = Math.max(0, gone[i] + d); if (gone[i] > .2) { gone[i] -= .2; G.buzz(.6, 30, i); G.touch(pull, i); } } });
+    for (let i = 0; i < 4; i++) { s.spawns.push(new V((i % 2 ? 1 : -1) * (2.9 + (i >> 1) * 1.15), 0, .5)); s.yaws.push(i % 2 ? Math.PI / 2 : -Math.PI / 2); } perch(s, 0, 3.2, 8); return s.finish();
+  },
+  async run(G, s, teams) {
+    const score = [0, 0, 0, 0], last = [0, 0, 0, 0], here = k => teams[k].filter(a => a.human && !a.finished); let sent = 0; G.goal('PULL!');
+    const pens = () => teams.forEach((t, k) => here(k).forEach(a => { G.setPen(a, s.spawns[a.id].clone().setX(s.spawns[a.id].x + s.st.x), .4); })); pens();
+    s.hits.pull = a => { const k = teams.findIndex(t => t.includes(a)); if (k < 0 || !G.running || G.time - last[a.id] < .1) return; last[a.id] = G.time; s.st.x += (k ? 1 : -1) * .13 / Math.max(1, here(k).length); G.sndTo(a, 'tick'); if (Math.random() < .08) G.mood(a, 'strain', 1, .5); };
+    s.updaters.push(dt => { if (G.running && (sent -= dt) < 0) { sent = .12; pens(); } }); let clock = 45; const f = dt => { clock -= dt; G.timer(clock); }; s.updaters.push(f);
+    await G.until(() => Math.abs(s.st.x) >= 1.9 || clock <= 0 || !here(0).length || !here(1).length); s.updaters.splice(s.updaters.indexOf(f), 1);
+    const win = !here(0).length ? 1 : !here(1).length ? 0 : Math.abs(s.st.x) < .05 ? -1 : s.st.x > 0 ? 1 : 0; if (win >= 0) { for (const a of teams[win]) { score[a.id] = 1; a.cheer = 4; } G.show('Heave!', '', 1.2); G.snd('boom'); if (Math.abs(s.st.x) >= 1.9) { s.st.x = Math.sign(s.st.x) * 2.6; pens(); await G.wait(1.2); } } G.gang.forEach(a => G.setPen(a, null)); return score;
+  },
+};
+
+export const MINIGAMES = [frenzy, lava, coconut, drums, crumble, sumo, peel, color, rope, tug];
 export const PRIZES = [10, 6, 3, 1];
-export const buildGame = (G, key) => { const s = MINIGAMES.find(d => d.key === key).build(G); s.key = key; s.respawn = () => [s.spawns[G.me], s.yaws[G.me]]; return s; };
+export const buildGame = (G, key) => { const s = MINIGAMES.find(d => d.key === key).build(G); s.key = key; s.respawn = () => [G.pen?.p || s.spawns[G.me], s.yaws[G.me]]; return s; };
 
 export async function playMinigame(G, def, practice, teams = null) {
-  const s = buildGame(G, def.key);
-  await G.fadeOut(); G.live = null; G.goal(''); G.setStage(s); G.mode('game');
+  const s = buildGame(G, def.key); if (def.sides) teams = def.sides(G, s, teams);
+  await G.fadeOut(); G.live = null; G.goal(''); G.setStage(s);
   const alone = G.gang.length < 2; G.actors.forEach((a, i) => { a.ready(); a.cheer = 0; G.tp(a, s.spawns[i], s.yaws[i]); });
   const side = a => (teams ? (teams[0].includes(a) ? 0 : 1) : a.id); G.actors.forEach(a => a.team(teams ? [0xff3b3b, 0x2f8bff][side(a)] : null));
   if (!alone) G.say(pick(G.gang), pick(['You are going DOWN!', 'I have trained for this in the shower.', 'Easiest bananas of my life.', 'My palms are SO sweaty.']), pick(['angry', 'smug', 'shock']), 3.5);
-  G.fadeIn(); G.actors.forEach((a, i) => G.setPen(a, s.spawns[i], ['crumble', 'sumo'].includes(def.key) ? 0.9 : 1.3)); G.show(def.name, def.how + (teams ? '\nRed ring against blue ring. Best team average wins.' : alone ? `\nTarget: ${def.par} ${def.unit}` : ''), 5);
+  G.fadeIn(); G.actors.forEach((a, i) => G.setPen(a, s.spawns[i], def.pen || (['crumble', 'sumo'].includes(def.key) ? 0.9 : 1.3))); G.show(def.name, def.how + (teams ? '\nRed ring against blue ring.' : alone ? `\nTarget: ${def.par} ${def.unit}` : ''), 5);
   await G.wait(def.key === 'peel' ? 6 : 5);
   for (const n of [3, 2, 1]) { G.show(String(n), '', 1); G.snd('tick'); await G.wait(0.8); }
   G.show('Go!', '', 0.7); G.snd('tick', true); G.actors.forEach(a => G.setPen(a, null)); G.running = true;
-  let score = await def.run(G, s);
+  let score = await def.run(G, s, teams);
   G.running = false; G.timer(null); G.goal(''); G.snd('fanfare');
   if (alone && G.gang.length < 2) { // on your own you play against a target
-    const a = G.player, n = def.key === 'lava' && score[a.id] >= 900 ? Math.round(s.topY) : Math.round(score[a.id]), won = n >= def.par, prize = won ? 10 : n >= def.par * .6 ? 6 : 3; G.show(won ? 'You win!' : 'Nice try!', `${n} ${def.unit}, target ${def.par}${practice ? '' : `\n+${prize} bananas`}`, 5); G.mood(a, won ? 'happy' : 'sad', 5); if (won) a.cheer = 5; if (!practice) { a.bananas += prize; if (won) a.wins++; } await G.wait(5); G.live = null; G.mode('board'); return; }
+    const a = G.player, n = def.key === 'lava' && score[a.id] >= 900 ? Math.round(s.topY) : Math.round(score[a.id]), won = n >= def.par, prize = won ? 10 : n >= def.par * .6 ? 6 : 3; G.show(won ? 'You win!' : 'Nice try!', `${n} ${def.unit}, target ${def.par}${practice ? '' : `\n+${prize} bananas`}`, 5); G.mood(a, won ? 'happy' : 'sad', 5); if (won) a.cheer = 5; if (!practice) { a.bananas += prize; if (won) a.wins++; } await G.wait(5); G.live = null; return; }
   if (teams) { // survival points become places so one runaway score cannot decide it
-    const pts = ['frenzy', 'drums', 'peel'].includes(def.key) ? score : score.map(v => score.filter(x => x < v).length), avg = teams.map(t => t.reduce((q, a) => q + (pts[a.id] || 0), 0) / t.length); score = G.actors.map(a => (teams.flat().includes(a) ? avg[side(a)] : 0)); }
+    const pts = ['frenzy', 'drums', 'peel', 'tug'].includes(def.key) ? score : score.map(v => score.filter(x => x < v).length), avg = teams.map(t => t.reduce((q, a) => q + (pts[a.id] || 0), 0) / t.length); score = G.actors.map(a => (teams.flat().includes(a) ? avg[side(a)] : 0)); }
   const gang = G.gang, rank = G.actors.map(a => 1 + gang.filter(o => score[o.id] > score[a.id]).length), order = [...gang].sort((a, b) => rank[a.id] - rank[b.id]), won = order.filter(a => rank[a.id] === 1);
-  const prize = a => (teams ? (rank[a.id] === 1 ? (teams[side(a)].length === 1 ? 15 : 10) : 0) : (gang.length === 2 ? [10, 3] : PRIZES)[rank[a.id] - 1]);
+  const prize = a => (teams ? (rank[a.id] === 1 ? (teams[side(a)].length < teams[1 - side(a)].length ? 15 : 10) : 0) : (gang.length === 2 ? [10, 3] : PRIZES)[rank[a.id] - 1]);
   gang.forEach(a => G.mood(a, rank[a.id] === 1 ? 'happy' : pick(['sad', 'angry']), 5)); G.say(won[0], pick(['WOOOOO! Did you SEE that?!', 'Too easy.', 'Bow before me!']), 'happy', 4);
   const table = order.map(a => `${rank[a.id]}. ${a.name}${practice ? '' : ` +${prize(a)}`}`).join('   '), people = won.filter(a => a.human);
   G.show(`${won.length < gang.length ? won.map(a => a.name).join(' + ') : 'Everybody'} ${won.length > 1 && won.length < gang.length ? 'win' : 'wins'}!`, table, 5, undefined, { not: people }); people.forEach(a => G.show('You win!', table, 5, undefined, { to: a }));
   won.forEach(a => { a.cheer = 5; if (!practice) a.wins++; }); if (!practice) gang.forEach(a => { a.bananas += prize(a); });
-  await G.wait(5); G.live = null; G.mode('board');
+  await G.wait(5); G.live = null;
 }

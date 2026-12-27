@@ -24,7 +24,7 @@ A cel-shaded VR party game for up to four gorillas, online or against the comput
 ## Playing online
 - **Play public** puts you in the first public server with a free seat. **Private code** joins that server, or opens it if nobody is there. `https://your-site/#CODE` is an invite link.
 - Everyone you see is a real player. Someone can join or leave mid-party; in knockout games they watch until the next one.
-- Stump Sumo, Hot Coconut and Peel Panic need two players. On your own, the other games set you a target to beat.
+- Stump Sumo, Hot Coconut, Peel Panic and Vine Tug need two players. On your own, the other games set you a target to beat.
 - The first player in is the host: their machine runs the rules. If they leave, that server closes. They should keep the game open and in view.
 - Players connect directly to each other (WebRTC), so the others in a server can technically see your internet address. The free public [PeerJS](https://peerjs.com) service introduces them; it has no uptime promise. To use your own, run `npx peerjs` somewhere and set its address in `options()` in `src/net.js`.
 - Voice is off until you turn your mic on. Anyone can mute anyone for themselves, and the host can kick.
@@ -32,13 +32,14 @@ A cel-shaded VR party game for up to four gorillas, online or against the comput
 ## Where things are
 - `src/locomotion.js` arm movement; feel is tuned in `TUNE` at the top
 - `src/board.js` lobby, island, pads, turns, awards
-- `src/minigames.js` the seven minigames; add another to `MINIGAMES`
+- `src/minigames.js` the ten minigames; add another to `MINIGAMES`
 - `src/net.js` rooms, host and guests; `src/voice.js` voice chat; `src/computer.js` the island computer; `src/form.js` the same on a screen; `src/settings.js` what is remembered
 - `src/gorilla.js` characters (`CAST`) and expressions (`MOODS`)
+- `src/music.js` one original tune per place, written as numbers
 - `src/menu.js` the wrist menu in a headset
 - `src/ape.js` the rigged ape: fur, face picture, arms and fingers. `src/model.js` is made from the FBX by `tools/model.mjs`; the two pictures are in `src/art`
 - `src/village.js` the lobby's river, bridge, hill and houses
 - `src/decor.js` sky, sea, scenery; `src/ui.js` signs and the face cam
 
 ## Tests
-`npm test` (movement), `npm run test:games`, `npm run test:party`, `npm run test:vr` (emulated Quest 3), `npm run test:online` (several browsers playing each other through a local PeerJS server). All but the first need Playwright.
+`npm test` (movement and music), `npm run test:games`, `npm run test:party`, `npm run test:vr` (emulated Quest 3), `npm run test:online` (several browsers playing each other through a local PeerJS server). All but the first need Playwright.

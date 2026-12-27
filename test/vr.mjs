@@ -1,6 +1,6 @@
 // Runs the real build against Meta's emulated Quest 3 and moves only by swinging the controllers.
 import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises';
-const { chromium } = createRequire('/')('playwright'); const out = process.env.SHOTS || '/tmp', part = process.argv[2] || 'arms', port = { arms: 8124, entry: 8127, pc: 8128, fingers: 8129, menu: 8134 }[part];
+const { chromium } = createRequire('/')('playwright'); const out = process.env.SHOTS || '/tmp', part = process.argv[2] || 'arms', port = { arms: 8124, entry: 8127, pc: 8128, fingers: 8129, menu: 8134, tug: 8135 }[part];
 const srv = createServer(async (q, s) => { s.setHeader('content-type', 'text/html'); s.end(await readFile('dist/index.html')); }).listen(port);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1200, height: 640 } }); let bad = 0;
 p.on('pageerror', e => { bad++; console.log('PAGEERROR', e.stack); }); p.on('console', m => m.type() === 'error' && !/favicon/.test(m.text()) && console.log('CONSOLE', m.text()));
@@ -30,6 +30,12 @@ if (part === 'fingers') { // controller buttons, then bare hands
   await p.evaluate(() => { dev.primaryInputMode = 'hand'; for (const h of [dev.hands.left, dev.hands.right]) { h.position.set(h === dev.hands.left ? -.2 : .2, 1.35, -.4); h.poseId = 'default'; } }); await p.waitForTimeout(1200); const open = await curl(); await p.screenshot({ path: `${out}/vr-open.png` });
   await p.evaluate(() => { dev.hands.right.poseId = 'point'; }); await p.waitForTimeout(1200); const point = await curl(); await p.screenshot({ path: `${out}/vr-point.png` }); await p.evaluate(() => { dev.hands.right.poseId = 'pinch'; dev.hands.right.updatePinchValue?.(1); }); await p.waitForTimeout(900); const pinch = await curl();
   ok('bare hands: open hand is open', open.r[0] < .4 && open.r[1] < .4, JSON.stringify(open)); ok('bare hands: pointing curls the rest', point.r[0] < .4 && point.r[1] > .5, JSON.stringify(point)); console.log('pinch', JSON.stringify(pinch));
+}
+if (part === 'tug') { // pull the vine hand over hand, against a stand-in who does nothing
+  await p.evaluate(() => { const G = gorillaParty; G.actors[1].role(true, false); G.touch(G.stage.targets.find(t => t.id === 'mg:tug'), 0); }); await p.waitForFunction(() => gorillaParty.stage.key === 'tug' && gorillaParty.running, null, { timeout: 25000 });
+  const r = await p.evaluate(async () => { const G = gorillaParty, c = [dev.controllers.left, dev.controllers.right], put = (i, reach) => { const h = G.loco.head, y = G.loco.yaw, w = [-3 + 0 * i, 0, 0], tx = h.x - Math.sin(y) * reach, tz = 0, dx = tx - h.x, dz = tz - h.z, co = Math.cos(-y), si = Math.sin(-y); c[i].position.set(dx * co + dz * si, 1.6 + .36 - h.y, -dx * si + dz * co); }; put(0, .6); put(1, .6); await swing(.4, () => {}); const x0 = G.stage.st.x;
+    for (let k = 0; k < 6 && G.running; k++) { const i = k % 2; c[i].updateButtonValue('squeeze', 1); await swing(.15, () => put(i, .65)); await swing(.35, t => put(i, .65 - .6 * t)); c[i].updateButtonValue('squeeze', 0); await swing(.12, () => put(i, .65)); } return [x0, G.stage.st.x]; });
+  ok('pulling hand over hand moves the vine', r[1] < r[0] - .5, r.map(v => v.toFixed(2)).join(' -> ')); await p.screenshot({ path: `${out}/vr-tug.png` });
 }
 if (part === 'menu') { // the wrist button, then a key on the panel
   await p.waitForTimeout(500); ok('the wrist shows a Menu button', await p.evaluate(() => gorillaParty.menu.tag.mesh.visible)); await p.screenshot({ path: `${out}/vr-wrist.png` });

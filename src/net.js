@@ -3,7 +3,7 @@
 // introduces players to each other. Room codes are peer ids, so nobody has to run a room list.
 import { Peer } from 'peerjs';
 import { cleanCode, cleanLook, myLook } from './settings.js';
-const PREFIX = 'gorilla-party-v2-', PUBLIC = 30, RATE = 48, MAX = 4;
+const PREFIX = 'gorilla-party-v3-', PUBLIC = 30, RATE = 48, MAX = 4;
 const local = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('peer'); // tests bring their own server
 const options = () => (local ? { host: location.hostname, port: +local, path: '/', config: { iceServers: [] }, debug: 0 } : { debug: 0 });
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v) && Math.abs(v) < 1e4);
@@ -86,7 +86,7 @@ export class Net {
   event(name, args, { to, not } = {}) { if (!this.host || !this.conns.size) return; const ids = l => l && [].concat(l).map(a => a.id), t = ids(to), n = ids(not); this.cast({ t: 'e', name, args }, t || (n ? [0, 1, 2, 3].filter(i => !n.includes(i)) : null)); }
   kick(a) { for (const [c, o] of this.conns) if (o === a) { c.send({ t: 'kick' }); setTimeout(() => c.close(), 300); } }
   snapshot() {
-    const G = this.G, s = G.stage; return { k: s.key, n: s.serial, arg: s.arg, st: s.st, goal: G.goalNow, timer: G.ui.timer === null ? null : Math.ceil(G.ui.timer * 10) / 10, live: G.live, run: G.running, mode: G.audio.mode, veil: G.veil,
+    const G = this.G, s = G.stage; return { k: s.key, n: s.serial, arg: s.arg, st: s.st, goal: G.goalNow, timer: G.ui.timer === null ? null : Math.ceil(G.ui.timer * 10) / 10, live: G.live, run: G.running, veil: G.veil,
       a: G.actors.map(a => { const o = { p: [...v3(a.pos), r3(a.yaw)], g: a.golds, b: a.bananas, tile: a.tile, c: r3(a.cheer), out: a.out ? 1 : 0, ring: a.tint ?? null }; if (a.human) { o.pi = r3(a.pitch); o.h = a.hands.map((h, i) => [...v3(h), ...q4(a.quats[i]), ...a.curls[i].map(r3)]); } return o; }) };
   }
 
@@ -104,7 +104,7 @@ export class Net {
   }
   takeRoster(list) { const G = this.G; this.roster = list; list.forEach((r, i) => { const a = G.actors[i]; a.pid = r.pid; if (a.human !== r.human) a.role(r.human, i === G.me); if (a.name !== r.name || a.cast.color !== r.color || a.cast.coat !== r.coat) a.look(r); }); G.voice.sync(); }
   apply(s, first) {
-    const G = this.G; if (first || s.k !== G.stage.key || s.n !== this.stageN) { this.stageN = s.n; G.mirror(s.k, s.arg); } Object.assign(G.stage.st, s.st); G.live = s.live; G.running = s.run; G.goalNow = s.goal; G.timer(s.timer); G.audio.mode = s.mode; G.veil = s.veil;
+    const G = this.G; if (first || s.k !== G.stage.key || s.n !== this.stageN) { this.stageN = s.n; G.mirror(s.k, s.arg); } Object.assign(G.stage.st, s.st); G.live = s.live; G.running = s.run; G.goalNow = s.goal; G.timer(s.timer); G.veil = s.veil;
     s.a.forEach((o, i) => { const a = G.actors[i]; a.golds = o.g; a.bananas = o.b; a.tile = o.tile; a.out = !!o.out; if (o.c > a.cheer || !o.c) a.cheer = o.c; if ((a.tint ?? null) !== o.ring) a.team(o.ring); if (i === G.me) return;
       const n = a.net ||= { pos: a.pos.clone(), hands: a.hands.map(h => h.clone()), quats: a.quats.map(q => q.clone()) }; n.pos.set(o.p[0], o.p[1], o.p[2]); n.yaw = o.p[3]; n.pitch = o.pi || 0; o.h?.forEach((h, k) => { n.hands[k].set(h[0], h[1], h[2]); n.quats[k].set(h[3], h[4], h[5], h[6]); for (let c = 0; c < 3; c++) a.curls[k][c] = h[7 + c]; }); if (first) a.pos.copy(n.pos); });
   }

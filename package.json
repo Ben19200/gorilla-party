@@ -9,7 +9,7 @@
   "scripts": {
     "build": "node build.mjs",
     "serve": "npx --yes http-server dist -p 8080",
-    "test": "node --test test/locomotion.test.mjs",
+    "test": "node --test test/locomotion.test.mjs test/music.test.mjs",
     "test:games": "node test/shot.mjs games",
     "test:party": "node test/shot.mjs party",
     "test:vr": "node test/vr.mjs arms && node test/vr.mjs pc && node test/vr.mjs entry",

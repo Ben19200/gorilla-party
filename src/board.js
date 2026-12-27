@@ -36,7 +36,7 @@ export function buildLobby(G) {
   const rs = [3, 5, 8].map((n, i) => { const [x, z] = [[-3.9, 1.1], [-3.5, 2.2], [-2.7, 3.1]][i], b = button(s, x, z, C.teal, `${n} rounds`, 'r' + n, { yaw: look(x, z) }); b.n = n; return b; });
   let drawn = 0;
   s.updaters.push(() => { if (s.st.rounds === drawn) return; drawn = s.st.rounds; rs.forEach(b => { const on = b.n === s.st.rounds, c = on ? C.teal : 0x5a6d70; b.dome.material.color.set(c); b.dome.material.emissive.set(c); b.panel.draw([{ t: `${b.n} rounds`, size: 96, color: on ? '#ffc91f' : '#fff1cf' }], { pad: 20 }); }); });
-  MINIGAMES.forEach((d, i) => { const a = -0.72 + i * 0.275, x = Math.cos(a) * 4.3, z = Math.sin(a) * 4.3; button(s, x, z, C.pink, d.name, 'mg:' + d.key, { yaw: look(x, z), w: 1.15 }); });
+  MINIGAMES.forEach((d, i) => { const a = -0.95 + i * 0.235, x = Math.cos(a) * 4.3, z = Math.sin(a) * 4.3; button(s, x, z, C.pink, d.name, 'mg:' + d.key, { yaw: look(x, z), w: 0.98 }); });
   s.computer = new Computer(G, s, -3.9, -1.5, look(-3.9, -1.5));
   const how = new Panel(2.9, 2.0, 1024); how.mesh.position.set(1.2, 1.75, 4.9); how.mesh.rotation.y = Math.PI + 0.24; s.group.add(how.mesh);
   const tips = vr => how.draw([{ t: 'How to move', size: 100, color: '#ffc91f' }, ...(vr ? ['Your legs do nothing. Push off with your hands.', 'Pull the ground back to run. Shove down hard to jump.', 'Squeeze grip to hang from wood and leaves.', 'Hold trigger to grab a peel, let go to throw it.', 'A B X Y make faces. Poke Menu on your left wrist.'] : ['W A S D to run, mouse to look.', 'Space jumps. Hold it by a wall or tree to climb.', 'Click to slap. Q throws a peel. 1 to 4 make faces.', 'The computer on your left has online play and settings.']).map(t => ({ t, size: 62 }))]);
@@ -44,7 +44,7 @@ export function buildLobby(G) {
   // climbing corner
   s.tree(6.4, 7.4, 4.6); s.tree(-7.5, 7.5, 5); [[8.6, 6.6, .5], [9, 8.6, 1.05], [7.4, 10, 1.6], [5, 10.2, 2.2]].forEach(([x, z, y]) => s.cyl(x, y, z, .75, .3, C.plank, { sides: 9, grab: true }));
   s.ball(-9.8, 0, 3.6, 1.2, C.rock, { lump: .2, surface: 'stone', grab: true }); s.ball(-1.5, -.1, -10.6, .8, C.rockDark, { lump: .2, surface: 'stone', grab: true }); s.lights([BR + 1.35, 2.7, -5.5], [9.6, 3.6, -5.6], 18, .7); s.lights([BR - 1.35, 2.7, -5.5], [-9.1, 3.3, .2], 12, .6);
-  s.spawns = [new V(0, 0.04, 0.6), new V(-1.7, 0.01, -4.4), new V(1.7, 0.01, -4.4), new V(2.2, 0.04, -2.6)]; s.yaws = [0, Math.PI - 0.3, Math.PI + 0.3, Math.PI + 0.8]; s.respawn = () => [s.spawns[G.me], s.yaws[G.me]]; return s.finish();
+  s.spawns = [new V(0, 0.04, 0.6), new V(-1.7, 0.01, -4.4), new V(1.7, 0.01, -4.4), new V(1.9, 0.04, 1)]; s.yaws = [0, Math.PI - 0.3, Math.PI + 0.3, Math.PI + 0.8]; s.respawn = () => [s.spawns[G.me], s.yaws[G.me]]; return s.finish();
 }
 
 function buildBoard(G) {

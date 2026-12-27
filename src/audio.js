@@ -1,12 +1,13 @@
 // Everything is synthesised: slaps, plops, fanfares and a marimba-and-bongo loop.
+import { TRACKS, degree, pitch } from './music.js';
 export class Audio {
-  constructor() { this.ctx = null; this.muted = false; this.mode = 'board'; this.listener = { x: 0, y: 0, z: 0 }; }
+  constructor() { this.ctx = null; this.muted = false; this.track = null; this.listener = { x: 0, y: 0, z: 0 }; }
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     this.ctx = new AC(); this.out = this.ctx.createGain(); this.out.gain.value = 0.7;
     const comp = this.ctx.createDynamicsCompressor(); this.out.connect(comp); comp.connect(this.ctx.destination);
-    this.music = this.ctx.createGain(); this.music.gain.value = 0.3; this.music.connect(this.out);
+    this.music = this.ctx.createGain(); this.music.gain.value = 0.42; this.music.connect(this.out);
     const n = this.ctx.sampleRate * 0.4; this.noise = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.next = this.ctx.currentTime + 0.1; this.step = 0; this.timer = setInterval(() => this.schedule(), 60);
@@ -37,19 +38,26 @@ export class Audio {
   drum(i = 0) { this.tone(150 + i * 18, { to: 70, dur: 0.28, vol: 0.5 }); this.hiss(900, 0.05, 0.25); }
   fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { this.tone(f, { at: i * 0.11, dur: i === 5 ? 0.6 : 0.14, vol: 0.18, type: 'triangle' }); this.tone(f / 2, { at: i * 0.11, dur: 0.2, vol: 0.1, type: 'square' }); }); }
   babble(id, dur) { const base = [190, 88, 250, 125][id]; for (let t = 0; t < dur;) { const d = .05 + Math.random() * .07, f = base * (.8 + Math.random() * .75); this.tone(f, { at: t, to: f * (.7 + Math.random() * .8), dur: d + .05, vol: .16, type: 'sawtooth' }); this.tone(f * 4.1, { at: t, to: f * 2.6, dur: d, vol: .05, type: 'triangle' }); t += d + .03; } }
+  // Change tune with the place. The new one starts from its first bar.
+  play(key) { const t = TRACKS[key] || TRACKS.lobby; if (t === this.track) return; this.track = t; this.step = 0; if (this.ctx) { this.next = this.ctx.currentTime + .25; const g = this.music.gain; g.cancelScheduledValues(this.ctx.currentTime); g.setValueAtTime(.02, this.ctx.currentTime); g.linearRampToValueAtTime(.42, this.ctx.currentTime + .4); } }
+  voice(lead, f, o) {
+    if (lead === 'marimba') { this.tone(f, { ...o, dur: .24, vol: .3 }); this.tone(f * 4, { ...o, dur: .05, vol: .08 }); }
+    else if (lead === 'whistle') { this.tone(f * 2, { ...o, dur: .3, vol: .17 }); this.tone(f * 2.01, { ...o, dur: .26, vol: .07, type: 'triangle' }); }
+    else if (lead === 'brass') { this.tone(f, { ...o, dur: .34, vol: .11, type: 'sawtooth' }); this.tone(f * 1.004, { ...o, dur: .3, vol: .12, type: 'square' }); }
+    else if (lead === 'pluck') { this.tone(f, { ...o, dur: .18, vol: .26, type: 'triangle' }); this.tone(f * 2, { ...o, dur: .07, vol: .08, type: 'sawtooth' }); }
+    else if (lead === 'synth') { this.tone(f, { ...o, dur: .2, vol: .12, type: 'square' }); this.tone(f / 2, { ...o, dur: .24, vol: .1, type: 'sawtooth' }); }
+    else { this.tone(f * 2, { ...o, dur: .5, vol: .16 }); this.tone(f * 5.4, { ...o, dur: .18, vol: .05 }); }
+  }
   schedule() {
-    const c = this.ctx; if (c.state !== 'running') return;
+    const c = this.ctx, t = this.track; if (c.state !== 'running' || !t) return;
     if (this.next < c.currentTime) this.next = c.currentTime + 0.05;
-    const fast = this.mode === 'game', sp = 60 / (fast ? 148 : 112) / 2;
-    const chords = fast ? [[57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67], [52, 56, 59, 64]] : [[60, 64, 67, 72], [57, 60, 64, 69], [65, 69, 72, 77], [55, 59, 62, 67]];
-    const tune = [0, -1, 2, 3, -1, 2, 1, -1, 3, -1, 2, 1, 0, -1, 1, 2];
-    while (this.next < c.currentTime + 0.2) {
-      const s = this.step, b = s % 16, ch = chords[(s >> 4) % 4], hz = m => 440 * 2 ** ((m - 69) / 12), o = { dest: this.music, time: this.next };
-      const k = tune[(b + (s >> 6) * 3) % 16]; if (k >= 0) { this.tone(hz(ch[k] + 12), { ...o, dur: 0.22, vol: 0.28 }); this.tone(hz(ch[k] + 36), { ...o, dur: 0.05, vol: 0.08 }); }
-      if (b % 4 === 0 || b === 6 || b === 14) this.tone(hz(ch[b % 8 ? 2 : 0] - 24), { ...o, dur: 0.24, vol: 0.5, type: 'triangle' });
-      if ([0, 3, 6, 10, 12].includes(b)) this.tone(b === 6 ? 260 : 170, { ...o, to: b === 6 ? 180 : 90, dur: 0.13, vol: 0.42 });
-      if (b % 2) this.hiss(6500, 0.035, b % 4 === 3 ? 0.16 : 0.08, o);
-      this.next += sp * (b % 2 ? 0.92 : 1.08); this.step++;
-    }
+    while (this.next < c.currentTime + 0.2) { this.beat(t, this.step++, { dest: this.music, time: this.next }); this.next += 30 / t.bpm * (this.step % 2 ? 1 + t.swing : 1 - t.swing); }
+  }
+  beat(t, n, o) { // one eighth note of everything
+    const S = t.steps || 8, bar = Math.floor(n / S), b = n % S, pass = Math.floor(bar / 8) % 4, hz = m => 440 * 2 ** ((m - 69) / 12), root = t.chords[bar % 8], ch = [0, 2, 4].map(k => pitch(t, root + k));
+    const d = degree(t.tune[bar % 8][b]); if (d && pass !== 3) this.voice(t.lead, hz(pitch(t, d) + (pass === 2 ? 12 : 0)), o); // every fourth time round the band plays alone
+    const bs = degree(t.bass[b]); if (bs) this.tone(hz(pitch(t, root + bs - 1) - (t.key > 58 ? 24 : 12)), { ...o, dur: .24, vol: .42, type: 'triangle' });
+    if (t.comp === 'arp') this.tone(hz(ch[[0, 1, 2, 1][b % 4]] + 12), { ...o, dur: .1, vol: .07, type: 'triangle' }); else if (t.comp === 'stab') { if (b % 4 === 2) for (const m of ch) this.tone(hz(m), { ...o, dur: .1, vol: .075, type: 'square' }); } else if (b === 0) for (const m of ch) this.tone(hz(m), { ...o, dur: S * 30 / t.bpm, vol: .07, type: 'sawtooth' });
+    const h = t.drums[b]; if (h === 'k') this.tone(150, { ...o, to: 48, dur: .16, vol: .5 }); else if (h === 's') { this.hiss(1900, .1, .22, o); this.tone(210, { ...o, to: 130, dur: .08, vol: .18 }); } else if (h === 'h') this.hiss(6500, .04, .13, o); else if (h === 'b') this.tone(b % 2 ? 330 : 250, { ...o, to: 180, dur: .11, vol: .3 }); else if (h === 'o') this.tone(110, { ...o, to: 60, dur: .24, vol: .45 });
   }
 }

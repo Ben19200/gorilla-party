@@ -58,7 +58,7 @@ const G = window.gorillaParty = {
   mood(a, mood, dur, talk) { a.face.set(mood, dur, talk); this.net.event('mood', [a.id, mood, dur, talk]); },
   say(a, text, mood = 'happy', dur = 2.4) { if (!a) return; this.speak(a, text, mood, dur); this.net.event('say', [a.id, text, mood, dur]); },
   speak(a, text, mood, dur) { const talk = Math.min(dur, .4 + text.length * .045); a.face.set(mood, dur + .3, talk); this.talk.show(a, text, dur); this.audio.babble(a.id, talk); },
-  goal(t, a, mine) { this.goalNow = [t, a ? a.id : null, mine ?? '']; }, timer(t) { this.ui.timer = t; }, mode(m) { this.audio.mode = m; },
+  goal(t, a, mine) { this.goalNow = [t, a ? a.id : null, mine ?? '']; }, timer(t) { this.ui.timer = t; },
   async countdown(s) { let left = s, beep = 6; const f = dt => { left -= dt; this.timer(left); if (left < beep && left > 0) { beep--; this.snd('tick'); } }; this.stage.updaters.push(f); await this.until(() => left <= 0); this.stage.updaters.splice(this.stage.updaters.indexOf(f), 1); },
   veil: 0, ownVeil: 0,
   dim(a, v) { if (!a) this.veil = v; else if (a.local) this.ownVeil = v; else if (a.human) this.net.event('veil', [v], { to: a }); }, async fadeOut(a) { this.dim(a, 1); await this.wait(0.28); }, fadeIn(a) { this.dim(a, 0); },
@@ -70,7 +70,7 @@ const G = window.gorillaParty = {
   track() { const p = this.player; p.pos.copy(loco.head).setY(loco.head.y - EYE); p.yaw = loco.yaw + (this.vr ? this.headYaw : 0); p.pitch = this.vr ? this.headPitch : view.pitch; },
   setStage(s) {
     if (this.stage && this.stage !== s) { scene.remove(this.stage.group); if (!this.stage.keep) this.old = this.stage; }
-    if (this.old) { this.old.dispose(); stages.delete(this.old); this.old = null; } stages.add(s); this.stage = s; this.clearLobs(); scene.add(s.group); loco.world = s.world; skyU.top.value.set(s.look.top); skyU.bottom.value.set(s.look.bottom); skyU.stars.value = s.look.stars; skyU.cloud.value.set(s.look.cloud); scene.fog = new THREE.Fog(s.look.fog, s.look.fogNear, s.look.fogFar); sun.color.set(s.look.sun); hemi.color.set(s.look.bottom).lerp(new THREE.Color(0xffffff), 0.65); renderer.shadowMap.needsUpdate = true; if (inkBody.userData.off) dropInk();
+    if (this.old) { this.old.dispose(); stages.delete(this.old); this.old = null; } stages.add(s); this.stage = s; this.audio.play(s.key); this.clearLobs(); scene.add(s.group); loco.world = s.world; skyU.top.value.set(s.look.top); skyU.bottom.value.set(s.look.bottom); skyU.stars.value = s.look.stars; skyU.cloud.value.set(s.look.cloud); scene.fog = new THREE.Fog(s.look.fog, s.look.fogNear, s.look.fogFar); sun.color.set(s.look.sun); hemi.color.set(s.look.bottom).lerp(new THREE.Color(0xffffff), 0.65); renderer.shadowMap.needsUpdate = true; if (inkBody.userData.off) dropInk();
     if (!this.net.client) { s.serial = ++serial; if (this.net.host) this.net.cast({ t: 's', ...this.net.snapshot() }); } // the new place reaches players before anything that happens in it
   },
   mirror(key, arg) { this.pen = null; this.ownVeil = 0; this.setStage(buildStage(this, key, arg)); },
@@ -93,7 +93,7 @@ const G = window.gorillaParty = {
   clearLobs() { for (const l of lobs) scene.remove(l.m); lobs.length = 0; },
 
   /* ----- starting over, and following a host ----- */
-  abandon() { waits.length = 0; Object.assign(this, { live: null, running: false, pen: null, veil: 0, ownVeil: 0 }); this.goal(''); this.timer(null); this.audio.mode = 'board'; for (const s of stages) if (s !== this.stage) { s.dispose(); stages.delete(s); } if (this.stage) this.stage.keep = false; this.actors.forEach(a => { a.cheer = 0; a.finished = a.out = false; a.team(null); }); },
+  abandon() { waits.length = 0; Object.assign(this, { live: null, running: false, pen: null, veil: 0, ownVeil: 0 }); this.goal(''); this.timer(null); for (const s of stages) if (s !== this.stage) { s.dispose(); stages.delete(s); } if (this.stage) this.stage.keep = false; this.actors.forEach(a => { a.cheer = 0; a.finished = a.out = false; a.team(null); }); },
   restart() { this.abandon(); if (!this.net.client) { this.me = 0; play(); } },
   quit() { if (this.net.client) this.net.leave('You left the server.'); else if (this.stage.key !== 'lobby') this.restart(); },
   openForm() { form.open(); },
