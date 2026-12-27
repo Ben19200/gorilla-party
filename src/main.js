@@ -266,6 +266,7 @@ async function checkVR() {
   else if (headset) tell('This browser is not offering VR. Open this page in the headset’s own browser, and check VR is allowed for this site.');
   else tell('To play in VR, open this page in your headset’s browser.');
 }
+if (location.hostname.endsWith('github.io') || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {}); // keeps a copy for playing offline
 checkVR(); navigator.xr?.addEventListener?.('devicechange', checkVR);
 
 let entering = false;

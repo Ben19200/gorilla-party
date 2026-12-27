@@ -44,4 +44,4 @@ A cel-shaded VR party game for up to four gorillas, online or against the comput
 - `src/decor.js` sky, sea, scenery; `src/ui.js` signs and the face cam
 
 ## Tests
-`npm test` (movement and music), `npm run test:games`, `npm run test:party`, `npm run test:vr` (emulated Quest 3), `npm run test:online` (several browsers playing each other through a local PeerJS server). All but the first need Playwright.
+`node test/offline.mjs` checks the installed copy opens without internet. `npm test` (movement and music), `npm run test:games`, `npm run test:party`, `npm run test:vr` (emulated Quest 3), `npm run test:online` (several browsers playing each other through a local PeerJS server). All but the first need Playwright.
