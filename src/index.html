@@ -51,6 +51,11 @@ h1{margin:0;font-size:clamp(56px,10vw,104px);line-height:.86;font-weight:400;col
 .b{min-height:46px;padding:0 16px;font-size:18px;border-radius:13px;border:4px solid #2a1036;color:#fff;background:linear-gradient(#26d3bf,#0d7f8c);-webkit-text-stroke:4px #2a1036;paint-order:stroke fill}.b.red{background:linear-gradient(#ff7a5e,#d0202a)}.b.blue{background:linear-gradient(#6a8aff,#3a3ac8)}.b[aria-pressed=true]{background:linear-gradient(#ffd84a,#ff8a1f);box-shadow:0 0 0 3px #fff}
 .sw{display:flex;flex-wrap:wrap;gap:10px}.sw button{width:44px;height:44px;border-radius:50%;border:4px solid #2a1036;background:var(--c)}.sw button[aria-pressed=true]{box-shadow:0 0 0 4px #fff}
 #f-people{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}#f-people li{display:flex;align-items:center;gap:10px}#f-people li::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c);border:3px solid #2a1036}#f-people span{flex:1}
+/* arcade buttons: a glossy cap in a charcoal base */
+#go button,#hudvr,#mute,#tools button,button.b,#pads button{border:4px solid #120e10;box-shadow:inset 0 12px 9px -6px #ffffffb8,inset 0 -9px 9px -5px #0006,0 0 0 5px #5a504d,0 7px 0 5px #2b2523}
+#go button,#hudvr,#mute,#tools button,button.b{border-radius:24px}#go button{background-image:none;border-radius:32px}#go{gap:20px}.row{gap:18px;padding:4px 5px 8px}#tools{gap:20px}
+#go button:active,#hudvr:active,#mute:active,#tools button:active,button.b:active,#pads button:active{transform:translateY(4px);box-shadow:inset 0 9px 9px -5px #ffffff80,0 -4px 0 5px #5a504d,0 3px 0 5px #2b2523}
+button.b[aria-pressed=true]{box-shadow:inset 0 12px 9px -6px #ffffffb8,0 0 0 5px #fff,0 7px 0 5px #2b2523}
 [hidden]{display:none!important}
 #pads{display:none;position:fixed;right:16px;bottom:24px;gap:12px;align-items:flex-end}#pads button{pointer-events:auto;width:82px;height:82px;border-radius:50%;border:4px solid #2a1836;background:#ff5a4e;font-size:20px;touch-action:none}#pads #throw{background:#e0a010}#pads #jump{background:#18b8a6;margin-bottom:46px}
 @media(hover:none) and (pointer:coarse){#pads{display:flex}}

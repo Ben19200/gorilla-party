@@ -11,13 +11,27 @@ const LOOK = { B: 0x3a7bf0, R: 0xf0453a, V: 0x43b849, '?': 0xffa81f, M: 0x9a5be0
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 const look = (x, z) => Math.atan2(-x, -z);
-export function button(s, x, z, color, label, id, o = {}) {
-  s.cyl(x, 0.28, z, 0.34, 0.56, C.bark, { sides: 9, botScale: 1.2 }); s.cyl(x, 0.57, z, 0.36, 0.06, C.plank, { sides: 9, solid: false });
-  const dome = s.mesh(new THREE.SphereGeometry(0.27, 18, 9, 0, TAU, 0, Math.PI / 2), toon({ color, emissive: color, emissiveIntensity: 0.45 }), x, 0.6, z);
-  const p = new Panel(o.w || 0.95, 0.3, 512); p.draw([{ t: label, size: 96 }], { pad: 20 }); p.mesh.position.set(x, 1.32, z); p.mesh.rotation.y = o.yaw || 0; s.group.add(p.mesh);
-  let k = 0; s.updaters.push(dt => { k = Math.max(0, k - dt * 4); dome.scale.y = 1 - k * 0.7; });
-  s.targets.push({ id, pos: new V(x, 0.68, z), r: 0.32, assist: true, fx: () => { k = 1; } }); return { dome, panel: p };
+// A glossy arcade cap with a dished top. The shine is worked out from the view, so it slides as you move your head
+const CAP = new THREE.LatheGeometry([[0, -.085], [.3, -.072], [.6, -.038], [.8, -.008], [.88, 0], [.95, -.012], [.99, -.05], [1, -.1], [1, -.42]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), 28);
+const gloss = color => new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(color) } },
+  vertexShader: 'varying vec3 n, w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: `uniform vec3 c; varying vec3 n, w; void main() { vec3 N = normalize(n), V = normalize(cameraPosition - w), R = reflect(-V, N), L = normalize(vec3(.45, .8, .4));
+    float d = .62 + .5 * smoothstep(-.1, .9, dot(N, L)), f = pow(1. - max(dot(N, V), 0.), 4.), a = atan(R.x, R.z);
+    float lamp = smoothstep(.22, .5, R.y) * (1. - smoothstep(.62, .84, R.y)) * smoothstep(.1, .8, sin(a * 2. + .6)); float spot = smoothstep(.955, .985, dot(R, L));
+    gl_FragColor = vec4(c * d + vec3(1.) * (lamp * .6 + spot * .6 + f * .3 * smoothstep(-.1, .4, R.y)), 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }` });
+const STONE = 0x4a4240;
+function cap(s, x, z, r, h, color) { // charcoal base, dark groove, cap
+  s.cyl(x, h / 2, z, r * 1.42, h, STONE, { sides: 16, botScale: 1.05, surface: 'stone' }); s.cyl(x, h + r * .05, z, r * 1.33, r * .1, 0x5a504d, { sides: 16, solid: false }); s.cyl(x, h + r * .105, z, r * 1.07, .012, 0x120e10, { sides: 20, solid: false });
+  const m = s.mesh(CAP, gloss(color), x, 0, z), top = h + r * .42; m.scale.setScalar(r); let k = 0; s.updaters.push(dt => { k = Math.max(0, k - dt * 4); m.position.y = top - k * r * .28; }); return { m, top, push: () => { k = 1; }, paint: c => m.material.uniforms.c.value.set(c) };
 }
+export function button(s, x, z, color, label, id, o = {}) {
+  const b = cap(s, x, z, .29, .38, color), p = new Panel(o.w || 0.95, 0.3, 512); p.draw([{ t: label, size: 96 }], { pad: 20 }); p.mesh.position.set(x, 1.12, z); p.mesh.rotation.y = o.yaw || 0; s.group.add(p.mesh);
+  s.targets.push({ id, pos: new V(x, b.top, z), r: 0.32, assist: true, fx: b.push }); return { paint: b.paint, panel: p };
+}
+const CAPS = [0xffd60a, 0xf23a1c, 0x0a8f3c, 0xc21cf0, 0x35e01e, 0x1566d8, 0xff6f9c, 0xf4f4f6, 0xe01458, 0x6412d8];
 
 export function buildLobby(G) {
   srand(5); const s = new Stage({ top: 0x2f8fe0, bottom: 0xd8f4ff, fog: 0xc4ecd0, fogNear: 40, fogFar: 120, killY: -3 }), BR = -3.4, over = river(BR) - 3;
@@ -30,13 +44,13 @@ export function buildLobby(G) {
   // the gate to the bridge
   for (const x of [-1.35, 1.35]) s.cyl(BR + x, 1.35, -5.55, 0.14, 2.7, C.bark, { sides: 8, grab: true }); s.cyl(BR, 2.72, -5.55, 0.13, 3.2, C.barkLight, { sides: 8, rot: { z: Math.PI / 2 }, grab: true });
   const sign = new Panel(2.7, .82, 1024); sign.draw([{ t: 'Gorilla Party', size: 170, color: '#ffc91f' }], { edge: '#ff5a4e' }); sign.mesh.position.set(BR, 2.2, -5.45); s.group.add(sign.mesh);
-  s.cyl(0, 0.35, -3.6, 0.8, 0.7, C.coral, { sides: 18, botScale: 0.8 }); const skin = s.mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.1, 22), toon({ color: C.yellow, emissive: C.yellow, emissiveIntensity: 0.4 }), 0, 0.72, -3.6);
-  const go = new Panel(1.9, 0.36, 512); go.draw([{ t: 'Slap to start', size: 66 }]); go.mesh.position.set(0, 1.5, -3.75); s.group.add(go.mesh); s.updaters.push((dt, t) => skin.scale.setScalar(1 + Math.max(0, Math.sin(t * 5)) * 0.04));
-  s.key = 'lobby'; s.throws = true; s.st = { rounds: 5 }; s.targets.push({ id: 'go', pos: new V(0, 0.8, -3.6), assist: true, test: p => Math.hypot(p.x, p.z + 3.6) < 0.92 && Math.abs(p.y - 0.77) < 0.2, fx: () => G.audio.drum(2) });
+  const start = cap(s, 0, -3.6, .66, .5, 0xe8121c);
+  const go = new Panel(1.9, 0.36, 512); go.draw([{ t: 'Slap to start', size: 66 }]); go.mesh.position.set(0, 1.5, -3.75); s.group.add(go.mesh);
+  s.key = 'lobby'; s.throws = true; s.st = { rounds: 5 }; s.targets.push({ id: 'go', pos: new V(0, 0.8, -3.6), assist: true, test: p => Math.hypot(p.x, p.z + 3.6) < 0.92 && Math.abs(p.y - 0.77) < 0.2, fx: () => { start.push(); G.audio.drum(2); } });
   const rs = [3, 5, 8].map((n, i) => { const [x, z] = [[-3.9, 1.1], [-3.5, 2.2], [-2.7, 3.1]][i], b = button(s, x, z, C.teal, `${n} rounds`, 'r' + n, { yaw: look(x, z) }); b.n = n; return b; });
   let drawn = 0;
-  s.updaters.push(() => { if (s.st.rounds === drawn) return; drawn = s.st.rounds; rs.forEach(b => { const on = b.n === s.st.rounds, c = on ? C.teal : 0x5a6d70; b.dome.material.color.set(c); b.dome.material.emissive.set(c); b.panel.draw([{ t: `${b.n} rounds`, size: 96, color: on ? '#ffc91f' : '#fff1cf' }], { pad: 20 }); }); });
-  MINIGAMES.forEach((d, i) => { const a = -0.95 + i * 0.235, x = Math.cos(a) * 4.3, z = Math.sin(a) * 4.3; button(s, x, z, C.pink, d.name, 'mg:' + d.key, { yaw: look(x, z), w: 0.98 }); });
+  s.updaters.push(() => { if (s.st.rounds === drawn) return; drawn = s.st.rounds; rs.forEach(b => { const on = b.n === s.st.rounds, c = on ? 0x12c8b0 : 0x15120f; b.paint(c); b.panel.draw([{ t: `${b.n} rounds`, size: 96, color: on ? '#ffc91f' : '#fff1cf' }], { pad: 20 }); }); });
+  MINIGAMES.forEach((d, i) => { const a = -0.95 + i * 0.235, x = Math.cos(a) * 4.3, z = Math.sin(a) * 4.3; button(s, x, z, CAPS[i % CAPS.length], d.name, 'mg:' + d.key, { yaw: look(x, z), w: 0.98 }); });
   s.computer = new Computer(G, s, -3.9, -1.5, look(-3.9, -1.5));
   const how = new Panel(2.9, 2.0, 1024); how.mesh.position.set(1.2, 1.75, 4.9); how.mesh.rotation.y = Math.PI + 0.24; s.group.add(how.mesh);
   const tips = vr => how.draw([{ t: 'How to move', size: 100, color: '#ffc91f' }, ...(vr ? ['Your legs do nothing. Push off with your hands.', 'Pull the ground back to run. Shove down hard to jump.', 'Squeeze grip to hang from wood and leaves.', 'Hold trigger to grab a peel, let go to throw it.', 'A B X Y make faces. Poke Menu on your left wrist.'] : ['W A S D to run, mouse to look.', 'Space jumps. Hold it by a wall or tree to climb.', 'Click to slap. Q throws a peel. 1 to 4 make faces.', 'The computer on your left has online play and settings.']).map(t => ({ t, size: 62 }))]);

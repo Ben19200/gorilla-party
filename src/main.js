@@ -241,7 +241,7 @@ function orbit() { if (G.stage.key === 'lobby') { G.player.place(MEET, Math.PI -
 async function lobby() {
   let choose; const chosen = new Promise(r => { choose = r; }), s = buildLobby(G); s.hits.go = () => choose({ rounds: s.st.rounds }); for (const n of [3, 5, 8]) s.hits['r' + n] = () => { s.st.rounds = n; };
   for (const d of MINIGAMES) s.hits['mg:' + d.key] = a => { if (d.many && G.gang.length < 2) G.show(d.name, 'This one needs 2 players. Invite a friend online.', 3, undefined, { to: a }); else choose({ practice: d }); };
-  if (G.stage) await G.fadeOut(); G.setStage(s); G.live = null; G.timer(null); G.goal(G.started && !G.vr ? 'Slap the drum to start' : '');
+  if (G.stage) await G.fadeOut(); G.setStage(s); G.live = null; G.timer(null); G.goal(G.started && !G.vr ? 'Slap the red button to start' : '');
   G.actors.forEach((a, i) => { a.ready(); a.cheer = 0; a.team(null); G.tp(a, s.spawns[i], s.yaws[i]); });
   G.fadeIn(); return chosen;
 }
@@ -249,7 +249,7 @@ async function play() { // the host's game, over and over. abandon() leaves it w
   for (;;) { G.actors.forEach(a => a.reset()); const c = await lobby(); G.goal(''); await G.wait(0.4); if (c.practice) await playMinigame(G, c.practice, true); else await playParty(G, c.rounds); }
 }
 function main() { G.player.look(cleanLook(myLook())); G.actors.forEach(a => { a.root.rotation.y = 0; a.root.position.set(0, 0, 0); }); G.ui.faces = []; for (const _ of G.actors) portraits(); play(); }
-function begin() { G.started = true; document.body.classList.add('playing'); G.audio.start(); if (!G.net.client) G.goal(G.vr || G.stage.key !== 'lobby' ? '' : 'Slap the drum to start'); G.teleport(...G.stage.respawn()); }
+function begin() { G.started = true; document.body.classList.add('playing'); G.audio.start(); if (!G.net.client) G.goal(G.vr || G.stage.key !== 'lobby' ? '' : 'Slap the red button to start'); G.teleport(...G.stage.respawn()); }
 G.menu = new Menu(G, { mute: () => mute() }); const menu = G.menu;
 function mute() { $('mute').textContent = G.audio.toggle() ? 'Sound off' : 'Sound on'; }
 $('mute').addEventListener('click', mute); $('play').addEventListener('click', () => { begin(); canvas.focus(); });
@@ -278,7 +278,7 @@ async function enterVR() {
     if (document.pointerLockElement) document.exitPointerLock();
     await renderer.xr.setSession(s); session = s; refSpace = renderer.xr.getReferenceSpace(); G.vr = true; Object.assign(stick, { id: null, x: 0, y: 0 }); keys.clear(); jumpBtn = false; loco.resetHands(); loco.headLocal.set(0, 1.6, 0);
     if (!G.started) begin(); else { G.audio.start(); G.teleport(G.player.pos.clone(), G.player.yaw); } G.settle = 4; // re-place once the first real head pose arrives
-    if (G.goalNow[0] === 'Slap the drum to start') G.goal('');
+    if (G.goalNow[0] === 'Slap the red button to start') G.goal('');
     s.addEventListener('end', () => { const p = G.player.pos.clone(), y = G.player.yaw; session = null; G.vr = false; loco.headLocal.set(0, 0, 0); loco.vel.set(0, 0, 0); G.teleport(p, y); resize(); });
   } catch (e) {
     s?.end?.().catch(() => {}); const why = `VR did not start: ${e.message || e.name}.`; tell(`${why} Press Enter VR to try again.`); playBtn.hidden = false; if (G.started) G.show('VR did not start', e.message || e.name, 5, undefined, { here: true });
