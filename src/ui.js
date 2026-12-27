@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { C } from './build.js';
 const css = c => '#' + c.toString(16).padStart(6, '0');
-const FONT = '"Lilita One", "Arial Black", sans-serif';
+const FONT = '"Gorilla Pixel", "Arial Black", sans-serif';
 
 export class Panel {
   constructor(w, h, px = 512) {
@@ -13,9 +13,9 @@ export class Panel {
   }
   onTop() { Object.assign(this.mesh.material, { depthTest: false, depthWrite: false, fog: false }); this.mesh.renderOrder = 50; return this; }
   // rows: [{t, size, color, icon?, right?}] laid out top to bottom, scaled to fit
-  draw(rows, { bg = css(C.ink), edge = null, align = 'center', pad = 28, solid = null } = {}) {
+  draw(rows, { bg = css(C.ink), edge = null, align = 'center', pad = 0, solid = null } = {}) {
     const key = JSON.stringify([rows, bg, edge, rows.map(r => !!r.img)]); if (key === this.key) return this; this.key = key;
-    const g = this.cv.getContext('2d'), W = this.cv.width, H = this.cv.height; g.clearRect(0, 0, W, H);
+    const g = this.cv.getContext('2d'), W = this.cv.width, H = this.cv.height; pad ||= rows.length > 3 && H > 300 ? 46 : 28; g.clearRect(0, 0, W, H);
     if (solid) { g.fillStyle = solid; g.fillRect(0, 0, W, H); }
     if (bg) { // arcade marquee: rays, dots, a fat gold frame
       const m = Math.min(W, H), r = m * .16, b = Math.max(6, m * .035), rr = (k, rad) => { g.beginPath(); g.roundRect(k, k, W - 2 * k, H - 2 * k, rad); }; const [c0, c1] = bg === css(C.ink) ? ['#ff3d8b', '#4a1aa8'] : Array.isArray(bg) ? bg : [bg, '#ff5a2a'];
@@ -24,6 +24,9 @@ export class Panel {
       g.fillStyle = 'rgba(255,255,255,.09)'; for (let i = 0; i < 18; i += 2) { g.beginPath(); g.moveTo(W / 2, H * .55); for (const k of [i, i + 1]) g.lineTo(W / 2 + Math.cos(k * .349) * W, H * .55 + Math.sin(k * .349) * W); g.fill(); }
       g.fillStyle = 'rgba(255,255,255,.13)'; const d = m * .075; for (let y = 0; y * d < H * .5; y++) for (let x = 0; x * d < W + d; x++) { g.beginPath(); g.arc((x + (y % 2) / 2) * d, y * d, d * .3 * (1 - y * d / (H * .5)), 0, 7); g.fill(); }
       g.restore();
+    }
+    if (rows.length === 1 && rows[0].right === undefined) { // a short label stays on one line when that is no smaller than wrapping it
+      const r = rows[0]; g.font = `${r.size}px ${FONT}`; const w = g.measureText(r.t).width, one = Math.min(r.size, r.size * (W - pad * 2) / w, (H - pad) / 1.2), two = Math.min(r.size, (H - pad) / 2.4); if (one >= two && one < r.size) rows = [{ ...r, size: Math.floor(one) - 1 }];
     }
     const lines = [];
     for (const r of rows) {
@@ -36,8 +39,8 @@ export class Panel {
     const lh = 1.2, total = lines.reduce((s, l) => s + l.size * lh, 0), k = Math.min(1, (H - pad) / total);
     g.save(); g.translate(W / 2, H / 2); g.scale(k, k); let y = -total / 2; const half = (W / 2 - pad) / k; g.textBaseline = 'middle';
     for (const l of lines) {
-      g.font = l.f; const col = l.color || css(C.cream), cy = y + l.size * lh / 2; g.lineJoin = 'round'; g.strokeStyle = '#2a1036'; g.lineWidth = l.size * .2; g.fillStyle = col; const T = (t, x, w) => { g.strokeText(t, x, cy + l.size * .045, w); g.fillText(t, x, cy, w); };
-      if (l.right !== undefined) { let x = -half; if (l.img) { g.drawImage(l.img, x, cy - l.size * .55, l.size * 1.1, l.size * 1.1); x += l.size * 1.25; } else if (l.dot) { g.beginPath(); g.arc(x + l.size * 0.35, cy, l.size * 0.33, 0, 7); g.fillStyle = l.dot; g.fill(); x += l.size; g.fillStyle = l.color || css(C.cream); } g.textAlign = 'left'; T(l.t, x); g.textAlign = 'right'; T(l.right, half); }
+      g.font = l.f; const col = l.color || css(C.cream), cy = y + l.size * lh / 2; g.lineJoin = 'miter'; g.strokeStyle = '#2a1036'; g.lineWidth = l.size * .2; g.fillStyle = col; const T = (t, x, w) => { g.strokeText(t, x, cy + l.size * .045, w); g.fillText(t, x, cy, w); };
+      if (l.right !== undefined) { let x = -half; if (l.img) { g.drawImage(l.img, x, cy - l.size * .55, l.size * 1.1, l.size * 1.1); x += l.size * 1.25; } else if (l.dot) { g.beginPath(); g.arc(x + l.size * 0.35, cy, l.size * 0.33, 0, 7); g.fillStyle = l.dot; g.fill(); x += l.size; g.fillStyle = l.color || css(C.cream); } g.textAlign = 'left'; T(l.t, x, half - x - g.measureText(l.right).width - l.size * .4); g.textAlign = 'right'; T(l.right, half); }
       else { g.textAlign = align; T(l.t, align === 'center' ? 0 : -half, half * 2); }
       y += l.size * lh;
     }

@@ -298,4 +298,4 @@ renderer.setAnimationLoop((t, frame) => {
   if (G.vr && frame) { refSpace = renderer.xr.getReferenceSpace(); if (refSpace) readXR(frame, dt); if (G.settle && --G.settle === 0) { loco.headLocal.copy(xrIn.head); G.teleport(G.player.pos.clone(), G.player.yaw); } }
   G.step(dt); renderer.render(scene, camera);
 });
-document.fonts.load('40px "Lilita One"').catch(() => {}).finally(main);
+document.fonts.load('40px "Gorilla Pixel"').catch(() => {}).finally(main);

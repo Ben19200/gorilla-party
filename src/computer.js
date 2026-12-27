@@ -4,7 +4,7 @@ import { C, toon, inkStage } from './build.js';
 import { FURS, CAPS } from './gorilla.js';
 import { Panel } from './ui.js';
 import { settings, save, TURNS, cleanName, cleanCode } from './settings.js';
-const V = THREE.Vector3, css = c => '#' + c.toString(16).padStart(6, '0'), FONT = '"Lilita One", "Arial Black", sans-serif';
+const V = THREE.Vector3, css = c => '#' + c.toString(16).padStart(6, '0'), FONT = '"Gorilla Pixel", "Arial Black", sans-serif';
 const PAGES = ['Online', 'Name', 'Colour', 'Turning', 'Voice', 'Players'], ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL<', 'ZXCVBNM_>>'], W = 1.25, H = 0.84, CW = W / 10, CH = H / 6;
 export const turnName = t => (t ? `Snap ${t}°` : 'Smooth');
 
@@ -47,7 +47,7 @@ export class Computer {
   draw() {
     this.screen.draw(this.rows(), { bg: ['#1a2a6a', '#5a1a8a'], pad: 60 }); const opts = this.options(), key = JSON.stringify([this.page, opts, this.flash]); if (key === this.kk) return; this.kk = key;
     const g = this.cv.getContext('2d'), u = this.cv.width / 10, h = this.cv.height / 6; g.clearRect(0, 0, 1024, this.cv.height);
-    const cap = (x, y, w, t, col, id) => { if (!t) return; const d = this.flash === id ? 7 : 0; g.fillStyle = '#2a1036'; g.beginPath(); g.roundRect(x * u + 4, y * h + 4, w * u - 8, h - 8, 18); g.fill(); g.fillStyle = col; g.beginPath(); g.roundRect(x * u + 9, y * h + 8 + d, w * u - 18, h - 26, 13); g.fill(); g.fillStyle = '#ffffff66'; g.beginPath(); g.roundRect(x * u + 15, y * h + 13 + d, w * u - 30, h * .2, 9); g.fill(); let s = 54; do g.font = `${s -= 2}px ${FONT}`; while (g.measureText(t).width > w * u - 34); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#2a1036'; g.strokeText(t, (x + w / 2) * u, y * h + h * .46 + d); g.fillStyle = '#fff'; g.fillText(t, (x + w / 2) * u, y * h + h * .46 + d); };
+    const cap = (x, y, w, t, col, id) => { if (!t) return; const d = this.flash === id ? 7 : 0; g.fillStyle = '#2a1036'; g.beginPath(); g.roundRect(x * u + 4, y * h + 4, w * u - 8, h - 8, 18); g.fill(); g.fillStyle = col; g.beginPath(); g.roundRect(x * u + 9, y * h + 8 + d, w * u - 18, h - 26, 13); g.fill(); g.fillStyle = '#ffffff66'; g.beginPath(); g.roundRect(x * u + 15, y * h + 13 + d, w * u - 30, h * .2, 9); g.fill(); let s = 54; do g.font = `${s -= 2}px ${FONT}`; while (g.measureText(t).width > w * u - 34); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'miter'; g.lineWidth = 9; g.strokeStyle = '#2a1036'; g.strokeText(t, (x + w / 2) * u, y * h + h * .46 + d); g.fillStyle = '#fff'; g.fillText(t, (x + w / 2) * u, y * h + h * .46 + d); };
     PAGES.forEach((p, i) => cap(i * 10 / 6, 0, 10 / 6, p, i === this.page ? '#ff3d8b' : '#2f78f0', 'p' + i)); opts.forEach((o, i) => cap(i * 2.5, 1, 2.5, o, '#18b8a6', 'o' + i));
     ROWS.forEach((r, y) => [...r].forEach((c, x) => { if (c === '>') { if (x === 8) cap(8, y + 2, 2, 'Enter', '#3fae3c', 'enter'); } else cap(x, y + 2, 1, c === '<' ? 'Del' : c, c === '<' ? '#e0262e' : y ? '#ff8a1f' : '#ffb800', c); })); this.tex.needsUpdate = true;
   }

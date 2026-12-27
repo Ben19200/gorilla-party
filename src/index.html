@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <title>Gorilla Party</title>
-<meta name="claude:search" content="A VR party game for up to four gorillas, online or against the computer. You move by swinging your arms, race round an island board, buy golden bananas and play seven minigames. Also playable with keyboard and mouse or touch. Bright cel-shaded cartoon jungle look; a cross between a board-game party and an arm-swinging monkey game.">
+<meta name="claude:search" content="A VR party game for up to four gorillas, online with friends or solo against a target. You move by swinging your arms, race round an island board, buy golden bananas and play ten minigames. Also playable with keyboard and mouse or touch. Bright cel-shaded cartoon jungle look; a cross between a board-game party and an arm-swinging monkey game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-@font-face{font-family:"Lilita One";src:url("__FONT__") format("woff2")}
+@font-face{font-family:"Gorilla Pixel";src:url("__FONT__") format("woff2")}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#1597b8;color:#fff1cf;font:16px/1.45 "Trebuchet MS","Segoe UI",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#1597b8;color:#fff1cf;font:16px/1.45 "Gorilla Pixel","Trebuchet MS",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
 button{font:inherit;color:inherit;border:0;cursor:pointer}button:focus-visible{outline:4px solid #fff;outline-offset:3px}
-h1,#big,#goal,#time,#scores,button{font-family:"Lilita One","Arial Black",sans-serif}
+h1,#big,#goal,#time,#scores,button{font-family:"Gorilla Pixel","Arial Black",sans-serif}
 #menu{position:fixed;left:0;bottom:0;padding:clamp(20px,5vw,56px);max-width:480px}
 h1{margin:0;font-size:clamp(56px,10vw,104px);line-height:.86;font-weight:400;color:#ffc91f;-webkit-text-stroke:16px #2a1036;paint-order:stroke fill;filter:drop-shadow(0 8px 0 #ff3d8b) drop-shadow(0 6px 0 #2a1036);transform:rotate(-4deg)}
-#menu p{margin:30px 0 20px;max-width:36ch;font-size:18px;font-weight:700;text-shadow:0 0 3px #2a1836,0 0 3px #2a1836,0 2px 8px #2a1836}
+#menu p{margin:30px 0 20px;max-width:36ch;font-size:18px;font-weight:400;-webkit-text-stroke:5px #2a1036;paint-order:stroke fill}
 #menu #vrnote{font-size:15px;margin-bottom:0}
 #go{display:flex;flex-wrap:wrap;gap:12px}
 #go button{min-height:60px;padding:0 28px;font-size:24px;border-radius:18px;background:#ff5a4e;color:#fff;border:5px solid #2a1036;background-image:radial-gradient(circle,#ffffff33 24%,#0000 27%),linear-gradient(180deg,#ffffff70,#fff0 48%,#0002 52%);background-size:10px 10px,auto;box-shadow:0 0 0 4px #ffc91f,0 9px 0 4px #2a1036;-webkit-text-stroke:5px #2a1036;paint-order:stroke fill}
@@ -44,10 +44,10 @@ h1{margin:0;font-size:clamp(56px,10vw,104px);line-height:.86;font-weight:400;col
 #scores .me{outline:3px solid #fff;outline-offset:3px}#scores .talk .f{box-shadow:0 0 0 4px #8dff8a,0 0 0 8px #2a1036,0 0 18px 8px #8dff8a}
 #tools{position:fixed;right:16px;top:148px;display:grid;gap:12px;justify-items:end}#tools button{min-height:44px;padding:0 16px;border-radius:14px;border:4px solid #2a1036;background:linear-gradient(#6a8aff,#3a3ac8);box-shadow:0 0 0 3px #ffc91f;-webkit-text-stroke:4px #2a1036;paint-order:stroke fill;pointer-events:auto}
 #form{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:12px;background:#2a1036b0;touch-action:auto;user-select:text;-webkit-user-select:text}
-.sheet{width:min(760px,100%);max-height:100%;overflow:auto;padding:22px;border-radius:26px;border:6px solid #2a1036;box-shadow:0 0 0 5px #ffc91f,0 12px 0 5px #2a1036;background:linear-gradient(160deg,#3a2a9a,#7a1a8a);font-weight:700}
-.sheet header{display:flex;justify-content:space-between;align-items:center;gap:12px}.sheet h2,.sheet h3{font-family:"Lilita One","Arial Black",sans-serif;font-weight:400;margin:0;color:#ffc91f;-webkit-text-stroke:7px #2a1036;paint-order:stroke fill}.sheet h2{font-size:36px}.sheet h3{font-size:25px}
+.sheet{width:min(760px,100%);max-height:100%;overflow:auto;padding:22px;border-radius:26px;border:6px solid #2a1036;box-shadow:0 0 0 5px #ffc91f,0 12px 0 5px #2a1036;background:linear-gradient(160deg,#3a2a9a,#7a1a8a);font-weight:400}
+.sheet header{display:flex;justify-content:space-between;align-items:center;gap:12px}.sheet h2,.sheet h3{font-family:"Gorilla Pixel","Arial Black",sans-serif;font-weight:400;margin:0;color:#ffc91f;-webkit-text-stroke:7px #2a1036;paint-order:stroke fill}.sheet h2{font-size:36px}.sheet h3{font-size:25px}
 .sheet section{margin-top:16px;padding:14px 16px 16px;border-radius:18px;background:#1a0c3a80}.sheet label{display:block;margin:10px 0 5px}.sheet p{margin:8px 0 0}#f-note{color:#ffe9a0;min-height:1.45em}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.sheet label+.row{margin-top:0}.sheet input:not([type=range]){font:700 20px "Trebuchet MS","Segoe UI",sans-serif;width:12.5em;max-width:100%;padding:9px 12px;border-radius:12px;border:4px solid #2a1036;background:#fff7e0;color:#2a1036}.sheet input:focus-visible{outline:4px solid #6affe0}#f-code{text-transform:uppercase}#f-code::placeholder{text-transform:none;color:#7a6a80}.vol{display:flex!important;align-items:center;gap:8px;margin:0!important}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.sheet label+.row{margin-top:0}.sheet input:not([type=range]){font:400 20px "Gorilla Pixel","Trebuchet MS",sans-serif;width:12.5em;max-width:100%;padding:9px 12px;border-radius:12px;border:4px solid #2a1036;background:#fff7e0;color:#2a1036}.sheet input:focus-visible{outline:4px solid #6affe0}#f-code{text-transform:uppercase}#f-code::placeholder{text-transform:none;color:#7a6a80}.vol{display:flex!important;align-items:center;gap:8px;margin:0!important}
 .b{min-height:46px;padding:0 16px;font-size:18px;border-radius:13px;border:4px solid #2a1036;color:#fff;background:linear-gradient(#26d3bf,#0d7f8c);-webkit-text-stroke:4px #2a1036;paint-order:stroke fill}.b.red{background:linear-gradient(#ff7a5e,#d0202a)}.b.blue{background:linear-gradient(#6a8aff,#3a3ac8)}.b[aria-pressed=true]{background:linear-gradient(#ffd84a,#ff8a1f);box-shadow:0 0 0 3px #fff}
 .sw{display:flex;flex-wrap:wrap;gap:10px}.sw button{width:44px;height:44px;border-radius:50%;border:4px solid #2a1036;background:var(--c)}.sw button[aria-pressed=true]{box-shadow:0 0 0 4px #fff}
 #f-people{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}#f-people li{display:flex;align-items:center;gap:10px}#f-people li::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c);border:3px solid #2a1036}#f-people span{flex:1}

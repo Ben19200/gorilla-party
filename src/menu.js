@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Panel } from './ui.js';
 import { settings, TURNS } from './settings.js';
 import { turnName } from './computer.js';
-const V = THREE.Vector3, FONT = '"Lilita One", "Arial Black", sans-serif', W = .66, H = .5, COLS = 2, ROWS = 4, TOP = .2; // the title takes the top fifth
+const V = THREE.Vector3, FONT = '"Gorilla Pixel", "Arial Black", sans-serif', W = .66, H = .5, COLS = 2, ROWS = 4, TOP = .2; // the title takes the top fifth
 export class Menu {
   constructor(G, { mute, exit }) {
     this.G = G; this.mute = mute; this.exit = exit; this.open = false; this.armed = true; this.sure = 0; this.was = [null, null];
@@ -27,7 +27,7 @@ export class Menu {
   }
   draw(keys) {
     const key = JSON.stringify([keys.map(k => k && k.slice(0, 2)), this.flash]); if (key === this.key) return; this.key = key; const g = this.cv.getContext('2d'), w = this.cv.width, h = this.cv.height, box = (x, y, bw, bh, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, bw, bh, r); g.fill(); }, ink = '#2a1036';
-    const text = (t, x, y, size, max, c = '#fff') => { do g.font = `${size -= 2}px ${FONT}`; while (g.measureText(t).width > max); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = size * .2; g.strokeStyle = ink; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+    const text = (t, x, y, size, max, c = '#fff') => { do g.font = `${size -= 2}px ${FONT}`; while (g.measureText(t).width > max); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'miter'; g.lineWidth = size * .2; g.strokeStyle = ink; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
     g.clearRect(0, 0, w, h); box(2, 2, w - 4, h - 4, 60, ink); box(12, 12, w - 24, h - 24, 52, '#ffc21f'); const f = g.createLinearGradient(0, 0, w * .4, h); f.addColorStop(0, '#ff3d8b'); f.addColorStop(1, '#4a1aa8'); box(26, 26, w - 52, h - 52, 40, f); text('Menu', w / 2, h * .115, 100, w, '#ffd12e');
     keys.forEach((k, i) => { if (!k) return; const x = 44 + i % COLS * (w - 88) / COLS, y = h * TOP + Math.floor(i / COLS) * h * .19, bw = (w - 88) / COLS - 14, bh = h * .172, d = this.flash === i ? 8 : 0; box(x + 7, y, bw, bh, 28, ink); box(x + 13, y + 6 + d, bw - 12, bh - 20, 22, k[1]); box(x + 24, y + 12 + d, bw - 34, bh * .22, 12, '#ffffff55'); text(k[0], x + 7 + bw / 2, y + bh * .47 + d, 58, bw - 50); }); this.tex.needsUpdate = true;
   }
